@@ -354,8 +354,3 @@ Widget _boutonRond(String texte) {
   );
 }
 
-**Étape 3 : enregistrer**
-Appuyez sur **Commit changes**, puis confirmez.
-
-**Étape 4 : vérifier**
-Quand le fichier est enregistré, les fichiers du projet sont complets. Il reste à ajouter la configuration Android dans le fichier de démarrage et à vérifier la compilation. Dites-moi quand c'est fait, et je vous enverrai la suite.
