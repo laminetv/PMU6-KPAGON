@@ -11,6 +11,12 @@ jobs:
       - name: Récupérer le code
         uses: actions/checkout@v4
 
+      - name: Vérifier que les fichiers du projet sont à la racine
+        run: |
+          test -f pubspec.yaml || { echo "ERREUR : pubspec.yaml absent à la racine du dépôt"; exit 1; }
+          test -f lib/main.dart || { echo "ERREUR : lib/main.dart absent"; exit 1; }
+          grep -q "AccueilScreen" lib/main.dart || { echo "ERREUR : lib/main.dart ne lance pas AccueilScreen"; exit 1; }
+
       - name: Installer Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -18,6 +24,9 @@ jobs:
 
       - name: Créer les dossiers natifs Android (si absents)
         run: flutter create --platforms=android --project-name pronostics_app .
+
+      - name: Supprimer le test par défaut
+        run: rm -rf test
 
       - name: Donner le nom à l'application sur le téléphone
         run: sed -i 's/android:label="[^"]*"/android:label="PMU6-KPAGON"/' android/app/src/main/AndroidManifest.xml
