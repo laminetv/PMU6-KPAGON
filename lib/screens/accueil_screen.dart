@@ -80,118 +80,165 @@ class _AccueilScreenState extends State<AccueilScreen> {
           systemNavigationBarColor: Color(0xFF000000),
           systemNavigationBarIconBrightness: Brightness.light,
         ),
-        child: Scaffold(
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Zone 1 : la date
-                  _zone(
-                    enfant: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'dimanche 29 novembre 2026',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                        const Text(
-                          'V1.0',
-                          style: TextStyle(color: AppColors.texteSecondaire),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Zone 2 : 1re course, flèche (appui long = ouvrir, appui bref = fermer)
-                  _zone(
-                    hauteur: 110,
-                    enfant: Stack(
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.only(right: 36),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('1re course : heure, hippodrome, distance',
-                                  style: TextStyle(color: AppColors.texte)),
-                              Text('Ligne 2 à compléter',
-                                  style: TextStyle(color: AppColors.texteSecondaire)),
-                              Text('Ligne 3 à compléter',
-                                  style: TextStyle(color: AppColors.texteSecondaire)),
-                            ],
-                          ),
-                        ),
-                        Positioned(
-                          top: 0,
-                          right: 0,
-                          child: GestureDetector(
-                            onTap: _fermerFenetre,
-                            onLongPress: _ouvrirFenetre,
-                            child: Icon(
-                              _fenetreOuverte
-                                  ? Icons.keyboard_arrow_up
-                                  : Icons.keyboard_arrow_down,
-                              color: AppColors.texte,
+        // Empêche l'agrandissement de la police du téléphone de faire
+        // déborder les zones (bandes jaunes et noires)
+        child: MediaQuery.withClampedTextScaling(
+          minScaleFactor: 1.0,
+          maxScaleFactor: 1.0,
+          child: Scaffold(
+            body: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Zone 1 : la date, une seule ligne
+                    _zone(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      enfant: Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'dimanche 29 novembre 2026',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppColors.texte,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Zone 3 : 2e course, rafraîchissement (appui long)
-                  _zone(
-                    hauteur: 110,
-                    enfant: Stack(
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.only(right: 36),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('2e course : heure, hippodrome, distance',
-                                  style: TextStyle(color: AppColors.texte)),
-                              Text('Ligne 2 à compléter',
-                                  style: TextStyle(color: AppColors.texteSecondaire)),
-                              Text('Ligne 3 à compléter',
-                                  style: TextStyle(color: AppColors.texteSecondaire)),
-                            ],
+                          const Text(
+                            'V1.0',
+                            style: TextStyle(
+                              color: AppColors.texteSecondaire,
+                              fontSize: 12,
+                            ),
                           ),
-                        ),
-                        Positioned(
-                          top: 0,
-                          right: 0,
-                          child: GestureDetector(
-                            onLongPress: _rafraichir,
-                            child: const Icon(Icons.refresh, color: AppColors.texte),
+                        ],
+                      ),
+                    ),
+
+                    // Zone 2 : 1re course, flèche (appui long = ouvrir, appui bref = fermer)
+                    _zone(
+                      hauteur: 92,
+                      enfant: Stack(
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.only(right: 36),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('1re course : heure, hippodrome, distance',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        color: AppColors.texte, fontSize: 13)),
+                                Text('Ligne 2 à compléter',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        color: AppColors.texteSecondaire,
+                                        fontSize: 13)),
+                                Text('Ligne 3 à compléter',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        color: AppColors.texteSecondaire,
+                                        fontSize: 13)),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                          Positioned(
+                            top: 0,
+                            right: 0,
+                            child: GestureDetector(
+                              onTap: _fermerFenetre,
+                              onLongPress: _ouvrirFenetre,
+                              child: Icon(
+                                _fenetreOuverte
+                                    ? Icons.keyboard_arrow_up
+                                    : Icons.keyboard_arrow_down,
+                                color: AppColors.texte,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
 
-                  // Zone 4 : dernière minute, 2 lignes
-                  _zone(
-                    hauteur: 60,
-                    enfant: const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Dernière minute : partants, forfaits',
-                            style: TextStyle(color: AppColors.texte)),
-                        Text('Ligne 2 à compléter',
-                            style: TextStyle(color: AppColors.texteSecondaire)),
-                      ],
+                    // Zone 3 : 2e course, rafraîchissement (appui long)
+                    _zone(
+                      hauteur: 92,
+                      enfant: Stack(
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.only(right: 36),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('2e course : heure, hippodrome, distance',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        color: AppColors.texte, fontSize: 13)),
+                                Text('Ligne 2 à compléter',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        color: AppColors.texteSecondaire,
+                                        fontSize: 13)),
+                                Text('Ligne 3 à compléter',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        color: AppColors.texteSecondaire,
+                                        fontSize: 13)),
+                              ],
+                            ),
+                          ),
+                          Positioned(
+                            top: 0,
+                            right: 0,
+                            child: GestureDetector(
+                              onLongPress: _rafraichir,
+                              child: const Icon(Icons.refresh,
+                                  color: AppColors.texte),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
 
-                  // Contenu : fenêtre des sites OU grille H1 à H4
-                  Expanded(
-                    child: _fenetreOuverte ? _vueSites() : _vueGrille(),
-                  ),
-                ],
+                    // Zone 4 : dernière minute, 2 lignes
+                    _zone(
+                      hauteur: 64,
+                      enfant: const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Dernière minute : partants, forfaits',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  color: AppColors.texte, fontSize: 13)),
+                          Text('Ligne 2 à compléter',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  color: AppColors.texteSecondaire,
+                                  fontSize: 13)),
+                        ],
+                      ),
+                    ),
+
+                    // Contenu : fenêtre des sites OU grille H1 à H4
+                    Expanded(
+                      child: _fenetreOuverte ? _vueSites() : _vueGrille(),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -233,6 +280,7 @@ class _AccueilScreenState extends State<AccueilScreen> {
 
   Widget _vueGrille() {
     return ListView(
+      padding: EdgeInsets.zero,
       children: [
         _ligne(groupes: const [1, 2, 3], base: true, bouton: null),
         _ligne(groupes: const [1, 2, 3], base: true, bouton: 'H1'),
@@ -244,11 +292,15 @@ class _AccueilScreenState extends State<AccueilScreen> {
   }
 }
 
-Widget _zone({double? hauteur, required Widget enfant}) {
+Widget _zone({
+  double? hauteur,
+  required Widget enfant,
+  EdgeInsets padding = const EdgeInsets.all(10),
+}) {
   return Container(
     height: hauteur,
     margin: const EdgeInsets.only(bottom: 8),
-    padding: const EdgeInsets.all(12),
+    padding: padding,
     decoration: BoxDecoration(
       border: Border.all(color: AppColors.bordure),
       borderRadius: BorderRadius.circular(8),
@@ -263,37 +315,43 @@ Widget _ligne({
   String? bouton,
 }) {
   return Container(
-    padding: const EdgeInsets.symmetric(vertical: 10),
+    padding: const EdgeInsets.symmetric(vertical: 8),
     child: Row(
       children: [
         Expanded(
           child: Row(
             children: [
               for (int i = 0; i < groupes.length; i++) ...[
-                if (i > 0) const SizedBox(width: 10),
+                if (i > 0) const SizedBox(width: 8),
                 _groupe(groupes[i], base: base),
               ],
             ],
           ),
         ),
         const Icon(Icons.arrow_forward, size: 16, color: AppColors.texte),
-        const SizedBox(width: 6),
-        bouton != null
-            ? _boutonRond(bouton)
-            : const Column(
-                children: [
-                  Text('DERNIÈRE',
-                      style: TextStyle(
-                          color: AppColors.texte,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold)),
-                  Text('MINUTE',
-                      style: TextStyle(
-                          color: AppColors.texte,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold)),
-                ],
-              ),
+        const SizedBox(width: 4),
+        SizedBox(
+          width: 56,
+          child: Center(
+            child: bouton != null
+                ? _boutonRond(bouton)
+                : const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('DERNIÈRE',
+                          style: TextStyle(
+                              color: AppColors.texte,
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold)),
+                      Text('MINUTE',
+                          style: TextStyle(
+                              color: AppColors.texte,
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+          ),
+        ),
       ],
     ),
   );
@@ -309,19 +367,19 @@ Widget _groupe(int n, {required bool base}) {
         children: List.generate(
           n,
           (_) => Container(
-            margin: const EdgeInsets.only(right: 4),
-            width: 34,
-            height: 50,
+            margin: const EdgeInsets.only(right: 3),
+            width: 30,
+            height: 46,
             decoration: BoxDecoration(
               border: Border.all(color: AppColors.bordure),
-              borderRadius: BorderRadius.circular(17),
+              borderRadius: BorderRadius.circular(15),
             ),
           ),
         ),
       ),
       if (base) ...[
         const SizedBox(height: 4),
-        Container(width: n * 38.0 - 4, height: 2, color: AppColors.rouge),
+        Container(width: n * 33.0 - 3, height: 2, color: AppColors.rouge),
         const Text(
           'BASE',
           style: TextStyle(
@@ -336,8 +394,8 @@ Widget _groupe(int n, {required bool base}) {
 
 Widget _boutonRond(String texte) {
   return Container(
-    width: 52,
-    height: 52,
+    width: 50,
+    height: 50,
     alignment: Alignment.center,
     decoration: BoxDecoration(
       shape: BoxShape.circle,
@@ -353,4 +411,3 @@ Widget _boutonRond(String texte) {
     ),
   );
 }
-
