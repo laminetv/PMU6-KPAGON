@@ -1,0 +1,86 @@
+import 'package:flutter/material.dart';
+import '../models/site.dart';
+import '../theme/app_theme.dart';
+
+class CarteSite extends StatelessWidget {
+  final Site site;
+  final int chiffre;
+  final VoidCallback onAppuiLong;
+
+  const CarteSite({
+    super.key,
+    required this.site,
+    required this.onAppuiLong,
+    this.chiffre = 0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onLongPress: onAppuiLong,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.carte,
+          border: Border.all(color: AppColors.bordure, width: 0.5),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            // Pastille d'état avec le chiffre
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: site.etat.couleur,
+              ),
+              child: Text(
+                '$chiffre',
+                style: const TextStyle(
+                  color: AppColors.texte,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    site.nom,
+                    style: const TextStyle(
+                      color: AppColors.texte,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                  const Divider(color: AppColors.bordure, height: 12),
+                  Text(
+                    site.adresse.isEmpty ? 'Adresse non renseignée' : site.adresse,
+                    style: const TextStyle(
+                      color: AppColors.texteSecondaire,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const Divider(color: AppColors.bordure, height: 12),
+                  const Text(
+                    'Pronostic du site',
+                    style: TextStyle(
+                      color: AppColors.texteSecondaire,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
