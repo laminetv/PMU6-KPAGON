@@ -13,7 +13,7 @@ class PronosticsApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Pronostics',
+      title: 'PMU6-KPAGON',
       theme: AppTheme.sombre,
       home: const AccueilScreen(),
     );
