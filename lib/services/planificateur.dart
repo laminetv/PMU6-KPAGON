@@ -1,14 +1,18 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'calendrier_lectures.dart';
 import 'lecteur_site.dart';
+import 'suivi_sites.dart';
 
-// Gère les tentatives : essai au démarrage, puis toutes les heures pile
-// (6h, 7h, 8h...) tant que les 2 courses ne sont pas trouvées.
-// Dès que c'est réussi, prochaine lecture le lendemain à 6h.
+// Lance les lectures : une au démarrage, une à chaque heure prévue
+// (10 minutes avant H4, H3, H2, H1, puis toutes les 10 minutes
+// à partir de 45 minutes avant le départ), et une à chaque appui
+// sur le bouton d'actualisation.
 class Planificateur extends ChangeNotifier {
-  Planificateur(this.lecteur);
+  Planificateur(this.lecteur, this.suivi);
 
   final LecteurSite lecteur;
+  final SuiviSites suivi;
 
   InfosJour? infos;
   bool enCours = false;
@@ -18,59 +22,62 @@ class Planificateur extends ChangeNotifier {
   bool _arrete = false;
 
   void demarrer() {
-    _tenter();
+    _cycle();
   }
 
-  // Utilisé par le bouton de rafraîchissement
-  Future<void> forcer() => _tenter();
+  // Utilisé par le bouton d'actualisation : fonctionne à tout moment
+  Future<void> forcer() => _cycle();
 
-  Future<void> _tenter() async {
+  Future<void> _cycle() async {
     if (enCours) return;
     enCours = true;
     message = 'Lecture en cours…';
     _prevenir();
 
+    bool lonaciOk = true;
     try {
-      final InfosJour resultat = await lecteur.lire();
-      infos = resultat;
-      if (resultat.complet) {
-        _programmer(_demainSixHeures());
-        message = 'Courses trouvées';
-      } else {
-        final DateTime suite = _heureSuivante();
-        _programmer(suite);
-        message = 'Courses incomplètes, nouvel essai à ${_heure(suite)}';
-      }
+      infos = await lecteur.lire();
     } catch (_) {
-      final DateTime suite = _heureSuivante();
-      _programmer(suite);
-      message = 'Site non lu, nouvel essai à ${_heure(suite)}';
-    } finally {
-      enCours = false;
-      _prevenir();
+      lonaciOk = false;
     }
+
+    final InfosJour? i = infos;
+    if (i != null && (i.course1 != null || i.course2 != null)) {
+      await suivi.lancer(i);
+    }
+
+    final DateTime suivante = _suivante(lonaciOk);
+    _programmer(suivante);
+    final String quand = '${suivante.hour}h${suivante.minute.toString().padLeft(2, '0')}';
+    if (!lonaciOk) {
+      message = 'Site non lu, nouvel essai à $quand';
+    } else if (infos?.complet == true) {
+      message = 'Courses trouvées, prochaine lecture à $quand';
+    } else {
+      message = 'Courses incomplètes, prochaine lecture à $quand';
+    }
+
+    enCours = false;
+    _prevenir();
+  }
+
+  DateTime _suivante(bool lonaciOk) {
+    final DateTime maintenant = DateTime.now();
+    if (!lonaciOk || infos == null) {
+      return maintenant.add(const Duration(minutes: 10));
+    }
+    final DateTime? prochaine =
+        CalendrierLectures.prochaine(infos!, maintenant);
+    if (prochaine != null) return prochaine;
+    // Plus de lecture prévue aujourd'hui : demain à 6h
+    return DateTime(maintenant.year, maintenant.month, maintenant.day + 1, 6);
   }
 
   void _programmer(DateTime quand) {
     _minuteur?.cancel();
     Duration attente = quand.difference(DateTime.now());
     if (attente.isNegative) attente = const Duration(minutes: 1);
-    _minuteur = Timer(attente, _tenter);
-  }
-
-  DateTime _heureSuivante() {
-    final DateTime n = DateTime.now();
-    return DateTime(n.year, n.month, n.day, n.hour + 1);
-  }
-
-  DateTime _demainSixHeures() {
-    final DateTime n = DateTime.now();
-    return DateTime(n.year, n.month, n.day + 1, 6);
-  }
-
-  String _heure(DateTime d) {
-    final String minutes = d.minute.toString().padLeft(2, '0');
-    return '${d.hour}h$minutes';
+    _minuteur = Timer(attente, _cycle);
   }
 
   void _prevenir() {
