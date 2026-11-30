@@ -18,11 +18,26 @@ class CoteCheval {
 
 // Résultat d'un site pour une course :
 // l'état donne la couleur du cercle (vert, rouge, gris)
+// Un site de cotes donne des cotes : on garde les 6 plus petites.
+// Un site de pronostics donne directement ses numéros.
 class ResultatCourse {
   final EtatSite etat;
   final List<CoteCheval> chevaux;
+  final List<int> _liste;
 
-  const ResultatCourse(this.etat, [this.chevaux = const []]);
+  const ResultatCourse(this.etat, [this.chevaux = const []]) : _liste = const [];
+
+  const ResultatCourse.numeros(this.etat, List<int> numeros)
+      : chevaux = const [],
+        _liste = numeros;
+
+  // Les 6 numéros du pronostic
+  List<int> get numeros {
+    if (_liste.isNotEmpty) return _liste.take(6).toList();
+    final List<CoteCheval> tri = [...chevaux]
+      ..sort((a, b) => a.cote.compareTo(b.cote));
+    return tri.take(6).map((c) => c.numero).toList();
+  }
 }
 
 // Modèle commun : un lecteur par site
