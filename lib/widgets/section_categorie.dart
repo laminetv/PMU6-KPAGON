@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/affichage_site.dart';
 import '../models/site.dart';
 import '../theme/app_theme.dart';
 import 'carte_site.dart';
@@ -8,6 +9,7 @@ class SectionCategorie extends StatelessWidget {
   final List<Site> sites;
   final VoidCallback onAjouter;
   final void Function(Site site) onEditer;
+  final AffichageSite? Function(Site site)? affichageDe;
 
   const SectionCategorie({
     super.key,
@@ -15,6 +17,7 @@ class SectionCategorie extends StatelessWidget {
     required this.sites,
     required this.onAjouter,
     required this.onEditer,
+    this.affichageDe,
   });
 
   @override
@@ -59,6 +62,7 @@ class SectionCategorie extends StatelessWidget {
             CarteSite(
               site: site,
               onAppuiLong: () => onEditer(site),
+              affichage: affichageDe?.call(site),
             ),
         ],
       ),
