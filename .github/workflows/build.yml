@@ -34,6 +34,13 @@ jobs:
       - name: Installer les dépendances
         run: flutter pub get
 
+      - name: Corriger la consigne Android de la bibliothèque du navigateur invisible
+        run: |
+          for f in $HOME/.pub-cache/hosted/pub.dev/flutter_inappwebview_android-*/android/build.gradle; do
+            sed -i "s/proguard-android\.txt/proguard-android-optimize.txt/g" "$f"
+            echo "Corrigé : $f"
+          done
+
       - name: Compiler l'APK
         run: flutter build apk --debug
 
