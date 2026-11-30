@@ -90,40 +90,119 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
-  // Les 3 lignes d'une zone de course (1 = Nationale 1, 2 = Nationale 2)
+  // Contenu d'une zone de course (1 = Nationale 1, 2 = Nationale 2)
+  // Grande pastille R1 / C1 à gauche, informations en gros caractères à droite
   Widget _texteCourse(int numero) {
     final InfoCourse? c =
         numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
-    final String l1;
-    final String l2;
-    final String l3;
+
     if (c == null) {
-      l1 = '${numero == 1 ? '1re' : '2e'} course : '
-          '${_plan.enCours ? 'lecture en cours…' : 'en attente'}';
-      l2 = _plan.message;
-      l3 = '';
-    } else {
-      l1 = '${c.reference} · ${c.hippodrome} · ${c.heure}';
-      l2 = c.nom;
-      l3 = '${c.discipline} · ${c.distance} · ${c.partants} partants';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            '${numero == 1 ? '1re' : '2e'} course : '
+            '${_plan.enCours ? 'lecture en cours…' : 'en attente'}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+                color: AppColors.texte,
+                fontSize: 16,
+                fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _plan.message,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+                color: AppColors.texteSecondaire, fontSize: 13),
+          ),
+        ],
+      );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+
+    // R1C1 devient deux lignes : R1 puis C1
+    final String pastille = c.reference.replaceFirstMapped(
+      RegExp(r'^(R\d+)(C\d+)$'),
+      (m) => '${m[1]}\n${m[2]}',
+    );
+
+    return Row(
       children: [
-        Text(l1,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: AppColors.texte, fontSize: 13)),
-        Text(l2,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+        // Grande pastille avec le numéro de la course
+        Container(
+          width: 54,
+          height: 54,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: const Color(0xFFEF8A2E),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            pastille.isEmpty ? '—' : pastille,
+            textAlign: TextAlign.center,
             style: const TextStyle(
-                color: AppColors.texteSecondaire, fontSize: 13)),
-        Text(l3,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-                color: AppColors.texteSecondaire, fontSize: 13)),
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              height: 1.1,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        // Textes : réduits automatiquement s'ils sont trop larges
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${c.hippodrome}  ·  ${c.heure}',
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: AppColors.texteSecondaire,
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    height: 1.1,
+                  ),
+                ),
+                Text(
+                  c.nom,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: AppColors.texte,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    height: 1.15,
+                  ),
+                ),
+                Text(
+                  '${c.discipline} · ${c.distance} · ${c.partants} partants',
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: AppColors.texte,
+                    fontSize: 14,
+                    height: 1.15,
+                  ),
+                ),
+                const Text(
+                  'Résultat : en attente',
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: AppColors.texteSecondaire,
+                    fontSize: 11,
+                    height: 1.15,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -192,10 +271,11 @@ class _AccueilScreenState extends State<AccueilScreen>
                           // Zone 2 : Nationale 1, flèche (appui long = ouvrir, appui bref = fermer)
                           _zone(
                             hauteur: 92,
+                            padding: const EdgeInsets.all(8),
                             enfant: Stack(
                               children: [
                                 Padding(
-                                  padding: const EdgeInsets.only(right: 36),
+                                  padding: const EdgeInsets.only(right: 30),
                                   child: _texteCourse(1),
                                 ),
                                 Positioned(
@@ -219,10 +299,11 @@ class _AccueilScreenState extends State<AccueilScreen>
                           // Zone 3 : Nationale 2, rafraîchissement (appui long, l'icône tourne)
                           _zone(
                             hauteur: 92,
+                            padding: const EdgeInsets.all(8),
                             enfant: Stack(
                               children: [
                                 Padding(
-                                  padding: const EdgeInsets.only(right: 36),
+                                  padding: const EdgeInsets.only(right: 30),
                                   child: _texteCourse(2),
                                 ),
                                 Positioned(
