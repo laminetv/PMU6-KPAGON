@@ -13,14 +13,26 @@ class AccueilScreen extends StatefulWidget {
   State<AccueilScreen> createState() => _AccueilScreenState();
 }
 
-class _AccueilScreenState extends State<AccueilScreen> {
+class _AccueilScreenState extends State<AccueilScreen>
+    with SingleTickerProviderStateMixin {
   bool _fenetreOuverte = false;
   late List<Site> _sites;
+  late final AnimationController _rotation;
 
   @override
   void initState() {
     super.initState();
     _sites = List.of(sitesParDefaut);
+    _rotation = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    );
+  }
+
+  @override
+  void dispose() {
+    _rotation.dispose();
+    super.dispose();
   }
 
   void _ouvrirFenetre() {
@@ -31,8 +43,11 @@ class _AccueilScreenState extends State<AccueilScreen> {
     if (_fenetreOuverte) setState(() => _fenetreOuverte = false);
   }
 
-  void _rafraichir() {
+  Future<void> _rafraichir() async {
+    if (_rotation.isAnimating) return;
     // La vraie actualisation des données sera ajoutée plus tard
+    await _rotation.forward(from: 0);
+    if (!mounted) return;
     setState(() {});
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -80,8 +95,6 @@ class _AccueilScreenState extends State<AccueilScreen> {
           systemNavigationBarColor: Color(0xFF000000),
           systemNavigationBarIconBrightness: Brightness.light,
         ),
-        // Empêche l'agrandissement de la police du téléphone de faire
-        // déborder les zones (bandes jaunes et noires)
         child: MediaQuery.withClampedTextScaling(
           minScaleFactor: 1.0,
           maxScaleFactor: 1.0,
@@ -169,7 +182,7 @@ class _AccueilScreenState extends State<AccueilScreen> {
                       ),
                     ),
 
-                    // Zone 3 : 2e course, rafraîchissement (appui long)
+                    // Zone 3 : 2e course, rafraîchissement (appui long, l'icône tourne)
                     _zone(
                       hauteur: 92,
                       enfant: Stack(
@@ -204,8 +217,17 @@ class _AccueilScreenState extends State<AccueilScreen> {
                             right: 0,
                             child: GestureDetector(
                               onLongPress: _rafraichir,
-                              child: const Icon(Icons.refresh,
-                                  color: AppColors.texte),
+                              child: AnimatedBuilder(
+                                animation: _rotation,
+                                builder: (context, child) {
+                                  return Transform.rotate(
+                                    angle: _rotation.value * 4 * 3.14159265,
+                                    child: child,
+                                  );
+                                },
+                                child: const Icon(Icons.refresh,
+                                    color: AppColors.texte),
+                              ),
                             ),
                           ),
                         ],
@@ -278,16 +300,76 @@ class _AccueilScreenState extends State<AccueilScreen> {
     );
   }
 
+  // Grille H1 à H4 : cadre avec traits entre les lignes,
+  // la taille des ovales s'adapte à l'écran
   Widget _vueGrille() {
-    return ListView(
-      padding: EdgeInsets.zero,
-      children: [
-        _ligne(groupes: const [1, 2, 3], base: true, bouton: null),
-        _ligne(groupes: const [1, 2, 3], base: true, bouton: 'H1'),
-        _ligne(groupes: const [3, 3], base: false, bouton: 'H2'),
-        _ligne(groupes: const [3, 3], base: false, bouton: 'H3'),
-        _ligne(groupes: const [3, 3], base: false, bouton: 'H4'),
-      ],
+    return LayoutBuilder(
+      builder: (context, contraintes) {
+        // Largeur disponible pour les ovales :
+        // cadre (2) + marges (8) + flèche (14) + espace (4) + colonne du bouton (56) + séparateurs (14)
+        final double largeurDispo =
+            contraintes.maxWidth - 2 - 8 - 14 - 4 - 56 - 14;
+        // 6 ovales superposés valent environ 5,6 fois la largeur d'un ovale
+        final double largeur =
+            (largeurDispo / 5.6).floorToDouble().clamp(28.0, 52.0);
+
+        // Hauteur : 5 lignes (13 de marge et trait), 2 lignes avec BASE (24 de plus)
+        final double hauteurDispo =
+            contraintes.maxHeight - 2 - 5 * 13 - 2 * 24;
+        final double hauteur = (hauteurDispo / 5)
+            .floorToDouble()
+            .clamp(40.0, largeur * 1.6);
+
+        return Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: AppColors.bordure),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
+            child: Column(
+              children: [
+                _ligne(
+                    groupes: const [1, 2, 3],
+                    base: true,
+                    bouton: null,
+                    largeur: largeur,
+                    hauteur: hauteur,
+                    trait: true),
+                _ligne(
+                    groupes: const [1, 2, 3],
+                    base: true,
+                    bouton: 'H1',
+                    largeur: largeur,
+                    hauteur: hauteur,
+                    trait: true),
+                _ligne(
+                    groupes: const [3, 3],
+                    base: false,
+                    bouton: 'H2',
+                    largeur: largeur,
+                    hauteur: hauteur,
+                    trait: true),
+                _ligne(
+                    groupes: const [3, 3],
+                    base: false,
+                    bouton: 'H3',
+                    largeur: largeur,
+                    hauteur: hauteur,
+                    trait: true),
+                _ligne(
+                    groupes: const [3, 3],
+                    base: false,
+                    bouton: 'H4',
+                    largeur: largeur,
+                    hauteur: hauteur,
+                    trait: false),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -313,22 +395,46 @@ Widget _ligne({
   required List<int> groupes,
   required bool base,
   String? bouton,
+  required double largeur,
+  required double hauteur,
+  required bool trait,
 }) {
   return Container(
-    padding: const EdgeInsets.symmetric(vertical: 8),
+    padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+    decoration: BoxDecoration(
+      border: trait
+          ? const Border(
+              bottom: BorderSide(color: AppColors.bordure, width: 0.5))
+          : null,
+    ),
     child: Row(
       children: [
         Expanded(
-          child: Row(
-            children: [
-              for (int i = 0; i < groupes.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                _groupe(groupes[i], base: base),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (int i = 0; i < groupes.length; i++) ...[
+                  if (i > 0)
+                    base
+                        ? Container(
+                            width: 1,
+                            height: hauteur + 24,
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            color: AppColors.bordure,
+                          )
+                        : const SizedBox(width: 8),
+                  _groupe(groupes[i],
+                      base: base, largeur: largeur, hauteur: hauteur),
+                ],
               ],
-            ],
+            ),
           ),
         ),
-        const Icon(Icons.arrow_forward, size: 16, color: AppColors.texte),
+        const Icon(Icons.arrow_forward, size: 14, color: AppColors.texte),
         const SizedBox(width: 4),
         SizedBox(
           width: 56,
@@ -357,35 +463,56 @@ Widget _ligne({
   );
 }
 
-Widget _groupe(int n, {required bool base}) {
+// Un groupe d'ovales légèrement superposés, avec BASE en dessous si demandé
+Widget _groupe(
+  int n, {
+  required bool base,
+  required double largeur,
+  required double hauteur,
+}) {
+  final double pas = largeur * 0.87;
+  final double largeurGroupe = largeur + (n - 1) * pas;
+
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
     children: [
-      Row(
-        mainAxisSize: MainAxisSize.min,
-        children: List.generate(
-          n,
-          (_) => Container(
-            margin: const EdgeInsets.only(right: 3),
-            width: 30,
-            height: 46,
-            decoration: BoxDecoration(
-              border: Border.all(color: AppColors.bordure),
-              borderRadius: BorderRadius.circular(15),
-            ),
-          ),
+      SizedBox(
+        width: largeurGroupe,
+        height: hauteur,
+        child: Stack(
+          children: [
+            for (int i = 0; i < n; i++)
+              Positioned(
+                left: i * pas,
+                top: 0,
+                child: Container(
+                  width: largeur,
+                  height: hauteur,
+                  decoration: BoxDecoration(
+                    color: AppColors.carte,
+                    border: Border.all(color: AppColors.bordure),
+                    borderRadius: BorderRadius.circular(largeur / 2),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
       if (base) ...[
         const SizedBox(height: 4),
-        Container(width: n * 33.0 - 3, height: 2, color: AppColors.rouge),
-        const Text(
-          'BASE',
-          style: TextStyle(
-              color: AppColors.texte,
-              fontSize: 10,
-              fontWeight: FontWeight.bold),
+        Container(width: largeurGroupe, height: 2, color: AppColors.rouge),
+        SizedBox(
+          width: largeurGroupe,
+          child: const Center(
+            child: Text(
+              'BASE',
+              style: TextStyle(
+                  color: AppColors.texte,
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold),
+            ),
+          ),
         ),
       ],
     ],
@@ -394,8 +521,8 @@ Widget _groupe(int n, {required bool base}) {
 
 Widget _boutonRond(String texte) {
   return Container(
-    width: 50,
-    height: 50,
+    width: 48,
+    height: 48,
     alignment: Alignment.center,
     decoration: BoxDecoration(
       shape: BoxShape.circle,
