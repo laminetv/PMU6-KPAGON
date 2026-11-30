@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../data/sites_par_defaut.dart';
 import '../models/site.dart';
+import '../services/lecteur_genybet.dart';
 import '../services/lecteur_lonacionline.dart';
 import '../services/lecteur_site.dart';
+import '../services/lecteur_turfbzh.dart';
 import '../services/planificateur.dart';
+import '../services/suivi_sites.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dialogue_site.dart';
 import '../widgets/section_categorie.dart';
@@ -22,6 +25,8 @@ class _AccueilScreenState extends State<AccueilScreen>
   late List<Site> _sites;
   late final AnimationController _rotation;
   late final Planificateur _plan;
+  late final SuiviSites _suivi;
+  String _cle = '';
 
   @override
   void initState() {
@@ -31,15 +36,30 @@ class _AccueilScreenState extends State<AccueilScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     );
+    _suivi = SuiviSites([LecteurGenybet(), LecteurTurfBzh()]);
     _plan = Planificateur(LecteurLonacionline());
+    _plan.addListener(_surPlan);
     _plan.demarrer();
   }
 
   @override
   void dispose() {
+    _plan.removeListener(_surPlan);
     _rotation.dispose();
     _plan.dispose();
+    _suivi.dispose();
     super.dispose();
+  }
+
+  // Dès que les 2 courses de la LONACI sont connues, on interroge les autres sites
+  void _surPlan() {
+    final InfosJour? infos = _plan.infos;
+    if (infos == null || !infos.complet) return;
+    final String cle =
+        '${dateDuJour()}|${infos.course1!.reference}|${infos.course2!.reference}';
+    if (cle == _cle) return;
+    _cle = cle;
+    _suivi.lancer(infos);
   }
 
   void _ouvrirFenetre() {
@@ -56,6 +76,8 @@ class _AccueilScreenState extends State<AccueilScreen>
     await _rotation.forward(from: 0);
     await tache;
     if (!mounted) return;
+    final InfosJour? infos = _plan.infos;
+    if (infos != null && infos.complet) _suivi.lancer(infos);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(_plan.infos?.complet == true
@@ -66,8 +88,12 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
+  // Les sites d'une catégorie, avec la couleur donnée par le suivi si le site est lu
   List<Site> _sitesDe(Categorie categorie) {
-    return _sites.where((s) => s.categorie == categorie).toList();
+    return _sites.where((s) => s.categorie == categorie).map((s) {
+      final EtatSite? etat = _suivi.etat(s.nom);
+      return etat == null ? s : s.copyWith(etat: etat);
+    }).toList();
   }
 
   void _ajouterSite(Categorie categorie) {
@@ -84,7 +110,8 @@ class _AccueilScreenState extends State<AccueilScreen>
       siteExistant: ancien,
       categorie: ancien.categorie,
       onEnregistrer: (nouveau) => setState(() {
-        final i = _sites.indexOf(ancien);
+        final int i = _sites.indexWhere(
+            (s) => s.nom == ancien.nom && s.categorie == ancien.categorie);
         if (i >= 0) _sites[i] = nouveau;
       }),
     );
@@ -229,7 +256,7 @@ class _AccueilScreenState extends State<AccueilScreen>
           child: Scaffold(
             backgroundColor: AppColors.fond,
             body: ListenableBuilder(
-              listenable: _plan,
+              listenable: Listenable.merge([_plan, _suivi]),
               builder: (context, _) {
                 return Container(
                   color: AppColors.fond,
