@@ -93,173 +93,183 @@ class _AccueilScreenState extends State<AccueilScreen>
           statusBarColor: Color(0xFF000000),
           statusBarIconBrightness: Brightness.light,
           systemNavigationBarColor: Color(0xFF000000),
+          systemNavigationBarDividerColor: Color(0xFF000000),
           systemNavigationBarIconBrightness: Brightness.light,
+          systemNavigationBarContrastEnforced: false,
         ),
         child: MediaQuery.withClampedTextScaling(
           minScaleFactor: 1.0,
           maxScaleFactor: 1.0,
           child: Scaffold(
-            body: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Zone 1 : la date, une seule ligne
-                    _zone(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
-                      enfant: Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'dimanche 29 novembre 2026',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: AppColors.texte,
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
+            backgroundColor: AppColors.fond,
+            body: Container(
+              color: AppColors.fond,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Zone 1 : la date, une seule ligne
+                      _zone(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 6),
+                        enfant: Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'dimanche 29 novembre 2026',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppColors.texte,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
-                          ),
-                          const Text(
-                            'V1.0',
-                            style: TextStyle(
-                              color: AppColors.texteSecondaire,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Zone 2 : 1re course, flèche (appui long = ouvrir, appui bref = fermer)
-                    _zone(
-                      hauteur: 92,
-                      enfant: Stack(
-                        children: [
-                          const Padding(
-                            padding: EdgeInsets.only(right: 36),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('1re course : heure, hippodrome, distance',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        color: AppColors.texte, fontSize: 13)),
-                                Text('Ligne 2 à compléter',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        color: AppColors.texteSecondaire,
-                                        fontSize: 13)),
-                                Text('Ligne 3 à compléter',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        color: AppColors.texteSecondaire,
-                                        fontSize: 13)),
-                              ],
-                            ),
-                          ),
-                          Positioned(
-                            top: 0,
-                            right: 0,
-                            child: GestureDetector(
-                              onTap: _fermerFenetre,
-                              onLongPress: _ouvrirFenetre,
-                              child: Icon(
-                                _fenetreOuverte
-                                    ? Icons.keyboard_arrow_up
-                                    : Icons.keyboard_arrow_down,
-                                color: AppColors.texte,
+                            const Text(
+                              'V1.0',
+                              style: TextStyle(
+                                color: AppColors.texteSecondaire,
+                                fontSize: 12,
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
 
-                    // Zone 3 : 2e course, rafraîchissement (appui long, l'icône tourne)
-                    _zone(
-                      hauteur: 92,
-                      enfant: Stack(
-                        children: [
-                          const Padding(
-                            padding: EdgeInsets.only(right: 36),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('2e course : heure, hippodrome, distance',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        color: AppColors.texte, fontSize: 13)),
-                                Text('Ligne 2 à compléter',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        color: AppColors.texteSecondaire,
-                                        fontSize: 13)),
-                                Text('Ligne 3 à compléter',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        color: AppColors.texteSecondaire,
-                                        fontSize: 13)),
-                              ],
-                            ),
-                          ),
-                          Positioned(
-                            top: 0,
-                            right: 0,
-                            child: GestureDetector(
-                              onLongPress: _rafraichir,
-                              child: AnimatedBuilder(
-                                animation: _rotation,
-                                builder: (context, child) {
-                                  return Transform.rotate(
-                                    angle: _rotation.value * 4 * 3.14159265,
-                                    child: child,
-                                  );
-                                },
-                                child: const Icon(Icons.refresh,
-                                    color: AppColors.texte),
+                      // Zone 2 : 1re course, flèche (appui long = ouvrir, appui bref = fermer)
+                      _zone(
+                        hauteur: 92,
+                        enfant: Stack(
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.only(right: 36),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                      '1re course : heure, hippodrome, distance',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          color: AppColors.texte,
+                                          fontSize: 13)),
+                                  Text('Ligne 2 à compléter',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          color: AppColors.texteSecondaire,
+                                          fontSize: 13)),
+                                  Text('Ligne 3 à compléter',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          color: AppColors.texteSecondaire,
+                                          fontSize: 13)),
+                                ],
                               ),
                             ),
-                          ),
-                        ],
+                            Positioned(
+                              top: 0,
+                              right: 0,
+                              child: GestureDetector(
+                                onTap: _fermerFenetre,
+                                onLongPress: _ouvrirFenetre,
+                                child: Icon(
+                                  _fenetreOuverte
+                                      ? Icons.keyboard_arrow_up
+                                      : Icons.keyboard_arrow_down,
+                                  color: AppColors.texte,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
 
-                    // Zone 4 : dernière minute, 2 lignes
-                    _zone(
-                      hauteur: 64,
-                      enfant: const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Dernière minute : partants, forfaits',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  color: AppColors.texte, fontSize: 13)),
-                          Text('Ligne 2 à compléter',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  color: AppColors.texteSecondaire,
-                                  fontSize: 13)),
-                        ],
+                      // Zone 3 : 2e course, rafraîchissement (appui long, l'icône tourne)
+                      _zone(
+                        hauteur: 92,
+                        enfant: Stack(
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.only(right: 36),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                      '2e course : heure, hippodrome, distance',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          color: AppColors.texte,
+                                          fontSize: 13)),
+                                  Text('Ligne 2 à compléter',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          color: AppColors.texteSecondaire,
+                                          fontSize: 13)),
+                                  Text('Ligne 3 à compléter',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          color: AppColors.texteSecondaire,
+                                          fontSize: 13)),
+                                ],
+                              ),
+                            ),
+                            Positioned(
+                              top: 0,
+                              right: 0,
+                              child: GestureDetector(
+                                onLongPress: _rafraichir,
+                                child: AnimatedBuilder(
+                                  animation: _rotation,
+                                  builder: (context, child) {
+                                    return Transform.rotate(
+                                      angle: _rotation.value * 4 * 3.14159265,
+                                      child: child,
+                                    );
+                                  },
+                                  child: const Icon(Icons.refresh,
+                                      color: AppColors.texte),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
 
-                    // Contenu : fenêtre des sites OU grille H1 à H4
-                    Expanded(
-                      child: _fenetreOuverte ? _vueSites() : _vueGrille(),
-                    ),
-                  ],
+                      // Zone 4 : dernière minute, 2 lignes
+                      _zone(
+                        hauteur: 64,
+                        enfant: const Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Dernière minute : partants, forfaits',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    color: AppColors.texte, fontSize: 13)),
+                            Text('Ligne 2 à compléter',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    color: AppColors.texteSecondaire,
+                                    fontSize: 13)),
+                          ],
+                        ),
+                      ),
+
+                      // Contenu : fenêtre des sites OU grille H1 à H4
+                      Expanded(
+                        child: _fenetreOuverte ? _vueSites() : _vueGrille(),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -269,32 +279,58 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
+  // Fenêtre des sites : une zone d'information de 2 lignes, puis la liste
   Widget _vueSites() {
-    return ListView(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionCategorie(
-          titre: 'COTES EN TEMPS RÉEL',
-          sites: _sitesDe(Categorie.cotes),
-          onAjouter: () => _ajouterSite(Categorie.cotes),
-          onEditer: _editerSite,
+        _zone(
+          hauteur: 64,
+          enfant: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Zone d\'information : numéro sélectionné',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: AppColors.texte, fontSize: 13)),
+              Text('Ligne 2 à compléter',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: AppColors.texteSecondaire, fontSize: 13)),
+            ],
+          ),
         ),
-        SectionCategorie(
-          titre: 'MUSIQUE ET STATISTIQUES',
-          sites: _sitesDe(Categorie.musique),
-          onAjouter: () => _ajouterSite(Categorie.musique),
-          onEditer: _editerSite,
-        ),
-        SectionCategorie(
-          titre: 'SYNTHÈSE DE LA PRESSE',
-          sites: _sitesDe(Categorie.presse),
-          onAjouter: () => _ajouterSite(Categorie.presse),
-          onEditer: _editerSite,
-        ),
-        SectionCategorie(
-          titre: 'STATS JOCKEYS / ENTRAÎNEURS & ARRIVÉES EN DIRECT',
-          sites: _sitesDe(Categorie.jockeys),
-          onAjouter: () => _ajouterSite(Categorie.jockeys),
-          onEditer: _editerSite,
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              SectionCategorie(
+                titre: 'COTES EN TEMPS RÉEL',
+                sites: _sitesDe(Categorie.cotes),
+                onAjouter: () => _ajouterSite(Categorie.cotes),
+                onEditer: _editerSite,
+              ),
+              SectionCategorie(
+                titre: 'MUSIQUE ET STATISTIQUES',
+                sites: _sitesDe(Categorie.musique),
+                onAjouter: () => _ajouterSite(Categorie.musique),
+                onEditer: _editerSite,
+              ),
+              SectionCategorie(
+                titre: 'SYNTHÈSE DE LA PRESSE',
+                sites: _sitesDe(Categorie.presse),
+                onAjouter: () => _ajouterSite(Categorie.presse),
+                onEditer: _editerSite,
+              ),
+              SectionCategorie(
+                titre: 'STATS JOCKEYS / ENTRAÎNEURS & ARRIVÉES EN DIRECT',
+                sites: _sitesDe(Categorie.jockeys),
+                onAjouter: () => _ajouterSite(Categorie.jockeys),
+                onEditer: _editerSite,
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -305,15 +341,11 @@ class _AccueilScreenState extends State<AccueilScreen>
   Widget _vueGrille() {
     return LayoutBuilder(
       builder: (context, contraintes) {
-        // Largeur disponible pour les ovales :
-        // cadre (2) + marges (8) + flèche (14) + espace (4) + colonne du bouton (56) + séparateurs (14)
         final double largeurDispo =
             contraintes.maxWidth - 2 - 8 - 14 - 4 - 56 - 14;
-        // 6 ovales superposés valent environ 5,6 fois la largeur d'un ovale
         final double largeur =
             (largeurDispo / 5.6).floorToDouble().clamp(28.0, 52.0);
 
-        // Hauteur : 5 lignes (13 de marge et trait), 2 lignes avec BASE (24 de plus)
         final double hauteurDispo =
             contraintes.maxHeight - 2 - 5 * 13 - 2 * 24;
         final double hauteur = (hauteurDispo / 5)
