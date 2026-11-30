@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/affichage_site.dart';
 import '../models/site.dart';
 import '../theme/app_theme.dart';
 
@@ -6,13 +7,47 @@ class CarteSite extends StatelessWidget {
   final Site site;
   final int chiffre;
   final VoidCallback onAppuiLong;
+  final AffichageSite? affichage;
 
   const CarteSite({
     super.key,
     required this.site,
     required this.onAppuiLong,
     this.chiffre = 0,
+    this.affichage,
   });
+
+  // Résultat du site : numéros en gros caractères, heure de lecture en petit
+  Widget _resultat(AffichageSite a) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final String ligne in a.lignes)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              ligne,
+              maxLines: 1,
+              style: const TextStyle(
+                color: AppColors.texte,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                height: 1.25,
+              ),
+            ),
+          ),
+        if (a.heure != null)
+          Text(
+            a.heure!,
+            style: const TextStyle(
+              color: AppColors.texteSecondaire,
+              fontSize: 11,
+            ),
+          ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -68,13 +103,16 @@ class CarteSite extends StatelessWidget {
                     ),
                   ),
                   const Divider(color: AppColors.bordure, height: 12),
-                  const Text(
-                    'Pronostic du site',
-                    style: TextStyle(
-                      color: AppColors.texteSecondaire,
-                      fontSize: 13,
-                    ),
-                  ),
+                  if (affichage == null)
+                    const Text(
+                      'Pronostic du site',
+                      style: TextStyle(
+                        color: AppColors.texteSecondaire,
+                        fontSize: 13,
+                      ),
+                    )
+                  else
+                    _resultat(affichage!),
                 ],
               ),
             ),
