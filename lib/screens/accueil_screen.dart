@@ -4,7 +4,9 @@ import '../data/sites_par_defaut.dart';
 import '../models/site.dart';
 import '../services/lecteur_genybet.dart';
 import '../services/lecteur_lonacionline.dart';
+import '../services/lecteur_pronostics_turf.dart';
 import '../services/lecteur_site.dart';
+import '../services/lecteur_tirage_gagnant.dart';
 import '../services/lecteur_turfbzh.dart';
 import '../services/planificateur.dart';
 import '../services/suivi_sites.dart';
@@ -26,7 +28,6 @@ class _AccueilScreenState extends State<AccueilScreen>
   late final AnimationController _rotation;
   late final Planificateur _plan;
   late final SuiviSites _suivi;
-  String _cle = '';
 
   @override
   void initState() {
@@ -34,10 +35,15 @@ class _AccueilScreenState extends State<AccueilScreen>
     _sites = List.of(sitesParDefaut);
     _rotation = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1200),
+      duration: const Duration(milliseconds: 1000),
     );
-    _suivi = SuiviSites([LecteurGenybet(), LecteurTurfBzh()]);
-    _plan = Planificateur(LecteurLonacionline());
+    _suivi = SuiviSites([
+      LecteurGenybet(),
+      LecteurTurfBzh(),
+      LecteurTirageGagnant(),
+      LecteurPronosticsTurf(),
+    ]);
+    _plan = Planificateur(LecteurLonacionline(), _suivi);
     _plan.addListener(_surPlan);
     _plan.demarrer();
   }
@@ -51,15 +57,14 @@ class _AccueilScreenState extends State<AccueilScreen>
     super.dispose();
   }
 
-  // Dès que les 2 courses de la LONACI sont connues, on interroge les autres sites
+  // L'icône d'actualisation tourne pendant toute lecture
   void _surPlan() {
-    final InfosJour? infos = _plan.infos;
-    if (infos == null || !infos.complet) return;
-    final String cle =
-        '${dateDuJour()}|${infos.course1!.reference}|${infos.course2!.reference}';
-    if (cle == _cle) return;
-    _cle = cle;
-    _suivi.lancer(infos);
+    if (_plan.enCours) {
+      if (!_rotation.isAnimating) _rotation.repeat();
+    } else {
+      _rotation.stop();
+      _rotation.value = 0;
+    }
   }
 
   void _ouvrirFenetre() {
@@ -70,19 +75,14 @@ class _AccueilScreenState extends State<AccueilScreen>
     if (_fenetreOuverte) setState(() => _fenetreOuverte = false);
   }
 
+  // Bouton d'actualisation : relance toute la lecture, à tout moment
   Future<void> _rafraichir() async {
-    if (_rotation.isAnimating || _plan.enCours) return;
-    final Future<void> tache = _plan.forcer();
-    await _rotation.forward(from: 0);
-    await tache;
+    if (_plan.enCours) return;
+    await _plan.forcer();
     if (!mounted) return;
-    final InfosJour? infos = _plan.infos;
-    if (infos != null && infos.complet) _suivi.lancer(infos);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(_plan.infos?.complet == true
-            ? 'Actualisé'
-            : 'Courses non trouvées, nouvel essai plus tard'),
+        content: Text(_plan.message),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -323,7 +323,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                             ),
                           ),
 
-                          // Zone 3 : Nationale 2, rafraîchissement (appui long, l'icône tourne)
+                          // Zone 3 : Nationale 2, actualisation (appui long, l'icône tourne pendant la lecture)
                           _zone(
                             hauteur: 92,
                             padding: const EdgeInsets.all(8),
@@ -342,9 +342,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                                       animation: _rotation,
                                       builder: (context, child) {
                                         return Transform.rotate(
-                                          angle: _rotation.value *
-                                              4 *
-                                              3.14159265,
+                                          angle:
+                                              _rotation.value * 2 * 3.14159265,
                                           child: child,
                                         );
                                       },
@@ -428,24 +427,28 @@ class _AccueilScreenState extends State<AccueilScreen>
                 sites: _sitesDe(Categorie.cotes),
                 onAjouter: () => _ajouterSite(Categorie.cotes),
                 onEditer: _editerSite,
+                affichageDe: _suivi.affichage,
               ),
               SectionCategorie(
                 titre: 'MUSIQUE ET STATISTIQUES',
                 sites: _sitesDe(Categorie.musique),
                 onAjouter: () => _ajouterSite(Categorie.musique),
                 onEditer: _editerSite,
+                affichageDe: _suivi.affichage,
               ),
               SectionCategorie(
                 titre: 'SYNTHÈSE DE LA PRESSE',
                 sites: _sitesDe(Categorie.presse),
                 onAjouter: () => _ajouterSite(Categorie.presse),
                 onEditer: _editerSite,
+                affichageDe: _suivi.affichage,
               ),
               SectionCategorie(
                 titre: 'STATS JOCKEYS / ENTRAÎNEURS & ARRIVÉES EN DIRECT',
                 sites: _sitesDe(Categorie.jockeys),
                 onAjouter: () => _ajouterSite(Categorie.jockeys),
                 onEditer: _editerSite,
+                affichageDe: _suivi.affichage,
               ),
             ],
           ),
