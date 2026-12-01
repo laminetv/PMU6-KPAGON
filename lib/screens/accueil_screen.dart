@@ -115,6 +115,11 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
+  Future<void> _relancerSites() async {
+    if (_plan.enCours) return;
+    await _plan.relancerSites();
+  }
+
   List<Site> _sitesDe(Categorie categorie) {
     return _sites.where((s) => s.categorie == categorie).map((s) {
       final EtatSite? etat = _suivi.etat(s.nom);
@@ -436,21 +441,25 @@ class _AccueilScreenState extends State<AccueilScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _zone(
-          hauteur: 64,
-          enfant: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Zone d\'information : numéro sélectionné',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: AppColors.texte, fontSize: 13)),
-              Text('Ligne 2 à compléter',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      color: AppColors.texteSecondaire, fontSize: 13)),
-            ],
+        GestureDetector(
+          onLongPress: _relancerSites,
+          child: _zone(
+            hauteur: 64,
+            enfant: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Sites : ${_suivi.nombreLus} sur ${_suivi.total} lus',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: AppColors.texte, fontSize: 13)),
+                Text(_plan.message,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: AppColors.texteSecondaire, fontSize: 13)),
+              ],
+            ),
           ),
         ),
         Expanded(
@@ -520,6 +529,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [1, 2, 3],
                     base: true,
                     bouton: null,
+                    contenu: _plan.ligne('DM'),
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: true),
@@ -527,6 +537,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [1, 2, 3],
                     base: true,
                     bouton: 'H1',
+                    contenu: _plan.ligne('H1'),
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: true),
@@ -534,6 +545,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [3, 3],
                     base: false,
                     bouton: 'H2',
+                    contenu: _plan.ligne('H2'),
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: true),
@@ -541,6 +553,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [3, 3],
                     base: false,
                     bouton: 'H3',
+                    contenu: _plan.ligne('H3'),
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: true),
@@ -548,6 +561,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [3, 3],
                     base: false,
                     bouton: 'H4',
+                    contenu: _plan.ligne('H4'),
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: false),
@@ -581,6 +595,7 @@ Widget _ligne({
   required List<int> groupes,
   required bool base,
   String? bouton,
+  required List<List<int>> contenu,
   required double largeur,
   required double hauteur,
   required bool trait,
@@ -614,7 +629,10 @@ Widget _ligne({
                           )
                         : const SizedBox(width: 8),
                   _groupe(groupes[i],
-                      base: base, largeur: largeur, hauteur: hauteur),
+                      base: base,
+                      largeur: largeur,
+                      hauteur: hauteur,
+                      nums: i < contenu.length ? contenu[i] : const []),
                 ],
               ],
             ),
@@ -654,6 +672,7 @@ Widget _groupe(
   required bool base,
   required double largeur,
   required double hauteur,
+  required List<int> nums,
 }) {
   final double pas = largeur * 0.87;
   final double largeurGroupe = largeur + (n - 1) * pas;
@@ -674,11 +693,22 @@ Widget _groupe(
                 child: Container(
                   width: largeur,
                   height: hauteur,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: AppColors.carte,
                     border: Border.all(color: AppColors.bordure),
                     borderRadius: BorderRadius.circular(largeur / 2),
                   ),
+                  child: i < nums.length
+                      ? Text(
+                          '${nums[i]}',
+                          style: TextStyle(
+                            color: AppColors.texte,
+                            fontWeight: FontWeight.bold,
+                            fontSize: (largeur * 0.38).clamp(11.0, 18.0),
+                          ),
+                        )
+                      : null,
                 ),
               ),
           ],
