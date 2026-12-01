@@ -4,6 +4,9 @@ import 'calendrier_lectures.dart';
 import 'lecteur_site.dart';
 import 'suivi_sites.dart';
 
+// État d'une étape : repère 1 à 4 dans la zone 1
+enum EtatEtape { attente, enCours, terminee, echec }
+
 // Lectures :
 // 1. à chaque période (H4, H3, H2, H1, puis toutes les 10 minutes à partir
 //    de 45 minutes avant le départ), la LONACI puis tous les sites ;
@@ -24,17 +27,48 @@ class Planificateur extends ChangeNotifier {
 
   final Map<String, List<List<int>>> _lignes = {};
 
+  // 1 LONACI, 2 Sites, 3 Synthèse, 4 Dernière minute
+  final Map<int, EtatEtape> _etapes = {
+    1: EtatEtape.attente,
+    2: EtatEtape.attente,
+    3: EtatEtape.attente,
+    4: EtatEtape.attente,
+  };
+  final Map<int, String> _detail = {
+    1: 'Pas encore lue',
+    2: 'Pas encore lus',
+    3: 'Pas encore faite',
+    4: 'Aucune information pour le moment',
+  };
+
   Timer? _minuteurLectures;
   Timer? _minuteurResultat;
   Timer? _minuteurDepart;
   bool _arrete = false;
   String _jour = '';
 
-  // Contenu d'une ligne de la grille (un groupe d'ovales par liste)
   List<List<int>> ligne(String cle) => _lignes[cle] ?? const [];
 
-  // L'icône d'actualisation tourne pendant la lecture de la LONACI
-  // et tant qu'un résultat est attendu
+  EtatEtape etape(int n) => _etapes[n] ?? EtatEtape.attente;
+
+  // Texte affiché par l'appui long sur les repères
+  String resumeEtapes() {
+    const Map<int, String> noms = {
+      1: 'LONACI',
+      2: 'Sites',
+      3: 'Synthèse',
+      4: 'Dernière minute',
+    };
+    return noms.entries
+        .map((e) => '${e.key} ${e.value} : ${_detail[e.key] ?? ''}')
+        .join('\n');
+  }
+
+  void _etape(int n, EtatEtape e, String texte) {
+    _etapes[n] = e;
+    _detail[n] = texte;
+  }
+
   bool get actualise => lectureLonaci || attendResultat;
 
   bool get attendResultat {
@@ -56,10 +90,8 @@ class Planificateur extends ChangeNotifier {
     _cycle();
   }
 
-  // Bouton d'actualisation : LONACI puis sites
   Future<void> forcer() => _cycle();
 
-  // Appui long sur la zone d'information : sites seuls
   Future<void> relancerSites() => _cycle(avecLonaci: false);
 
   Future<void> _cycle({bool avecLonaci = true}) async {
@@ -71,15 +103,34 @@ class Planificateur extends ChangeNotifier {
     bool lonaciOk = true;
     if (avecLonaci) {
       lectureLonaci = true;
+      _etape(1, EtatEtape.enCours, 'Lecture en cours…');
       _prevenir();
       lonaciOk = await _lireLonaci();
       lectureLonaci = false;
+      final InfosJour? lu = infos;
+      final bool trouvees =
+          lu != null && (lu.course1 != null || lu.course2 != null);
+      if (lonaciOk && trouvees) {
+        _etape(1, EtatEtape.terminee, 'Courses trouvées');
+      } else {
+        _etape(1, EtatEtape.echec,
+            lonaciOk ? 'Aucune course trouvée' : 'LONACI non lue');
+      }
     }
 
     final InfosJour? i = infos;
     if (i != null && (i.course1 != null || i.course2 != null)) {
+      _etape(2, EtatEtape.enCours, 'Lecture des sites…');
+      _prevenir();
       await suivi.lancer(i);
-      if (!_arrete) _majSynthese(DateTime.now());
+      if (!_arrete) {
+        _etape(
+          2,
+          suivi.nombreLus > 0 ? EtatEtape.terminee : EtatEtape.echec,
+          'Sites lus : ${suivi.nombreLus} sur ${suivi.total}',
+        );
+        _majSynthese(DateTime.now());
+      }
     }
 
     if (avecLonaci) {
@@ -121,7 +172,6 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
-  // Met à jour la grille à partir des sites lus (Nationale 1)
   void _majSynthese(DateTime maintenant) {
     final InfoCourse? c = infos?.course1;
     if (c == null || c.terminee) return;
@@ -129,7 +179,10 @@ class Planificateur extends ChangeNotifier {
     if (d == null) return;
 
     final Map<int, int> comptes = suivi.comptes1();
-    if (comptes.isEmpty) return;
+    if (comptes.isEmpty) {
+      _etape(3, EtatEtape.echec, 'Pas assez de numéros reçus');
+      return;
+    }
     final List<int> classement = comptes.keys.toList()
       ..sort((a, b) {
         final int parCompte = comptes[b]!.compareTo(comptes[a]!);
@@ -147,7 +200,6 @@ class Planificateur extends ChangeNotifier {
           classement.skip(3).take(3).toList(),
         ];
 
-    // H4, H3, H2, H1 : figées à la première lecture après leur période
     const Map<String, Duration> periodes = {
       'H4': Duration(hours: 4, minutes: 10),
       'H3': Duration(hours: 3, minutes: 10),
@@ -160,10 +212,12 @@ class Planificateur extends ChangeNotifier {
       _lignes[p.key] = p.key == 'H1' ? bases() : sixChevaux();
     }
 
-    // DM : recalculée à chaque lecture à partir de 45 minutes du départ
     if (!maintenant.isBefore(d.subtract(const Duration(minutes: 45)))) {
       _lignes['DM'] = bases();
     }
+
+    _etape(3, EtatEtape.terminee,
+        'Synthèse faite sur ${suivi.nombreLus} sites');
   }
 
   DateTime _suivante(bool lonaciOk) {
