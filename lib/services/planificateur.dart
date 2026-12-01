@@ -4,12 +4,13 @@ import 'calendrier_lectures.dart';
 import 'lecteur_site.dart';
 import 'suivi_sites.dart';
 
-// Gère les lectures :
-// 1. lecture complète (LONACI + sites) au démarrage, aux heures prévues
-//    (10 minutes avant H4, H3, H2, H1, puis toutes les 10 minutes à partir
-//    de 45 minutes avant le départ) et à chaque appui sur l'actualisation ;
-// 2. dès le départ d'une course, lecture de la LONACI toutes les 30 secondes
-//    jusqu'à ce que l'arrivée soit publiée.
+// Lectures :
+// 1. à chaque période (H4, H3, H2, H1, puis toutes les 10 minutes à partir
+//    de 45 minutes avant le départ), la LONACI puis tous les sites ;
+// 2. après l'arrivée, la LONACI toutes les 30 secondes ;
+// 3. relance des sites seuls, à la demande.
+// Lignes de la grille : H4, H3, H2, H1 figées à leur période ;
+// DM (dernière minute) recalculée jusqu'au départ.
 class Planificateur extends ChangeNotifier {
   Planificateur(this.lecteur, this.suivi);
 
@@ -18,7 +19,10 @@ class Planificateur extends ChangeNotifier {
 
   InfosJour? infos;
   bool enCours = false;
+  bool lectureLonaci = false;
   String message = '';
+
+  final Map<String, List<List<int>>> _lignes = {};
 
   Timer? _minuteurLectures;
   Timer? _minuteurResultat;
@@ -26,11 +30,13 @@ class Planificateur extends ChangeNotifier {
   bool _arrete = false;
   String _jour = '';
 
-  // L'icône d'actualisation tourne pendant une lecture
-  // et tant qu'un résultat est attendu
-  bool get actualise => enCours || attendResultat;
+  // Contenu d'une ligne de la grille (un groupe d'ovales par liste)
+  List<List<int>> ligne(String cle) => _lignes[cle] ?? const [];
 
-  // Une course est partie et son arrivée n'est pas encore affichée
+  // L'icône d'actualisation tourne pendant la lecture de la LONACI
+  // et tant qu'un résultat est attendu
+  bool get actualise => lectureLonaci || attendResultat;
+
   bool get attendResultat {
     final InfosJour? i = infos;
     if (i == null) return false;
@@ -40,7 +46,6 @@ class Planificateur extends ChangeNotifier {
       final DateTime? d = CalendrierLectures.depart(c, maintenant);
       if (d == null) continue;
       if (maintenant.isBefore(d)) continue;
-      // On abandonne 6 heures après le départ (course annulée par exemple)
       if (maintenant.difference(d) > const Duration(hours: 6)) continue;
       return true;
     }
@@ -48,35 +53,49 @@ class Planificateur extends ChangeNotifier {
   }
 
   void demarrer() {
-    _cycleComplet();
+    _cycle();
   }
 
-  // Utilisé par le bouton d'actualisation : fonctionne à tout moment
-  Future<void> forcer() => _cycleComplet();
+  // Bouton d'actualisation : LONACI puis sites
+  Future<void> forcer() => _cycle();
 
-  Future<void> _cycleComplet() async {
+  // Appui long sur la zone d'information : sites seuls
+  Future<void> relancerSites() => _cycle(avecLonaci: false);
+
+  Future<void> _cycle({bool avecLonaci = true}) async {
     if (enCours) return;
     enCours = true;
-    message = 'Lecture en cours…';
+    message = avecLonaci ? 'Lecture en cours…' : 'Lecture des sites…';
     _prevenir();
 
-    final bool lonaciOk = await _lireLonaci();
+    bool lonaciOk = true;
+    if (avecLonaci) {
+      lectureLonaci = true;
+      _prevenir();
+      lonaciOk = await _lireLonaci();
+      lectureLonaci = false;
+    }
 
     final InfosJour? i = infos;
     if (i != null && (i.course1 != null || i.course2 != null)) {
       await suivi.lancer(i);
+      if (!_arrete) _majSynthese(DateTime.now());
     }
 
-    final DateTime suivante = _suivante(lonaciOk);
-    _programmer(suivante);
-    final String quand =
-        '${suivante.hour}h${suivante.minute.toString().padLeft(2, '0')}';
-    if (!lonaciOk) {
-      message = 'Site non lu, nouvel essai à $quand';
-    } else if (infos?.complet == true) {
-      message = 'Courses trouvées, prochaine lecture à $quand';
+    if (avecLonaci) {
+      final DateTime suivante = _suivante(lonaciOk);
+      _programmer(suivante);
+      final String quand =
+          '${suivante.hour}h${suivante.minute.toString().padLeft(2, '0')}';
+      if (!lonaciOk) {
+        message = 'Site non lu, nouvel essai à $quand';
+      } else if (infos?.complet == true) {
+        message = 'Courses trouvées, prochaine lecture à $quand';
+      } else {
+        message = 'Courses incomplètes, nouvel essai à $quand';
+      }
     } else {
-      message = 'Courses incomplètes, nouvel essai à $quand';
+      message = 'Sites relus : ${suivi.nombreLus} sur ${suivi.total}';
     }
 
     enCours = false;
@@ -85,12 +104,12 @@ class Planificateur extends ChangeNotifier {
     _surveillerResultat();
   }
 
-  // Lit la LONACI et complète ce qui est déjà connu
   Future<bool> _lireLonaci() async {
     final String jour = dateDuJour();
     if (jour != _jour) {
       _jour = jour;
-      infos = null; // nouveau jour : on repart de zéro
+      infos = null;
+      _lignes.clear();
     }
     try {
       final InfosJour nouveau = await lecteur.lire();
@@ -99,6 +118,51 @@ class Planificateur extends ChangeNotifier {
       return true;
     } catch (_) {
       return false;
+    }
+  }
+
+  // Met à jour la grille à partir des sites lus (Nationale 1)
+  void _majSynthese(DateTime maintenant) {
+    final InfoCourse? c = infos?.course1;
+    if (c == null || c.terminee) return;
+    final DateTime? d = CalendrierLectures.depart(c, maintenant);
+    if (d == null) return;
+
+    final Map<int, int> comptes = suivi.comptes1();
+    if (comptes.isEmpty) return;
+    final List<int> classement = comptes.keys.toList()
+      ..sort((a, b) {
+        final int parCompte = comptes[b]!.compareTo(comptes[a]!);
+        return parCompte != 0 ? parCompte : a.compareTo(b);
+      });
+
+    List<List<int>> bases() => [
+          classement.take(1).toList(),
+          classement.take(2).toList(),
+          classement.take(3).toList(),
+        ];
+
+    List<List<int>> sixChevaux() => [
+          classement.take(3).toList(),
+          classement.skip(3).take(3).toList(),
+        ];
+
+    // H4, H3, H2, H1 : figées à la première lecture après leur période
+    const Map<String, Duration> periodes = {
+      'H4': Duration(hours: 4, minutes: 10),
+      'H3': Duration(hours: 3, minutes: 10),
+      'H2': Duration(hours: 2, minutes: 10),
+      'H1': Duration(hours: 1, minutes: 10),
+    };
+    for (final MapEntry<String, Duration> p in periodes.entries) {
+      if (_lignes.containsKey(p.key)) continue;
+      if (maintenant.isBefore(d.subtract(p.value))) continue;
+      _lignes[p.key] = p.key == 'H1' ? bases() : sixChevaux();
+    }
+
+    // DM : recalculée à chaque lecture à partir de 45 minutes du départ
+    if (!maintenant.isBefore(d.subtract(const Duration(minutes: 45)))) {
+      _lignes['DM'] = bases();
     }
   }
 
@@ -113,7 +177,6 @@ class Planificateur extends ChangeNotifier {
     }
     final DateTime? prochaine = CalendrierLectures.prochaine(i, maintenant);
     if (prochaine != null) return prochaine;
-    // Plus de lecture prévue aujourd'hui : demain à 6h
     return DateTime(maintenant.year, maintenant.month, maintenant.day + 1, 6);
   }
 
@@ -129,10 +192,9 @@ class Planificateur extends ChangeNotifier {
       _programmer(DateTime.now().add(const Duration(minutes: 1)));
       return;
     }
-    _cycleComplet();
+    _cycle();
   }
 
-  // Recherche du résultat : lecture de la LONACI toutes les 30 secondes
   void _surveillerResultat() {
     _minuteurResultat?.cancel();
     if (_arrete || !attendResultat) return;
@@ -146,15 +208,16 @@ class Planificateur extends ChangeNotifier {
       return;
     }
     enCours = true;
+    lectureLonaci = true;
     _prevenir();
     await _lireLonaci();
+    lectureLonaci = false;
     enCours = false;
     _prevenir();
     _programmerDepart();
     _surveillerResultat();
   }
 
-  // À l'heure de départ de la prochaine course, la recherche du résultat démarre
   void _programmerDepart() {
     _minuteurDepart?.cancel();
     final InfosJour? i = infos;
