@@ -489,6 +489,7 @@ class _AccueilScreenState extends State<AccueilScreen>
   }
 
   Widget _vueSites() {
+    final int n = _plan.numeroVigueur;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -499,16 +500,29 @@ class _AccueilScreenState extends State<AccueilScreen>
             enfant: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Sites : ${_suivi.nombreLus} sur ${_suivi.total} lus',
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text('Sites complets',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              color: AppColors.texte, fontSize: 13)),
+                    ),
+                    Text('${_suivi.complets(n)} sur ${_suivi.total}',
+                        maxLines: 1,
+                        style: const TextStyle(
+                            color: AppColors.texte,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold)),
+                  ],
+                ),
+                Text(
+                    _suivi.statut.isEmpty ? _plan.message : _suivi.statut,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                        color: AppColors.texte, fontSize: 13)),
-                Text(_plan.message,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: AppColors.texteSecondaire, fontSize: 13)),
+                        color: AppColors.texteSecondaire, fontSize: 12)),
               ],
             ),
           ),
