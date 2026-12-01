@@ -4,6 +4,8 @@ import '../models/site.dart';
 import 'lecteur_pronostic.dart';
 import 'lecteur_site.dart';
 
+const int nombreNumeros = 6;
+
 class _EtatLecture {
   EtatSite etat = EtatSite.inaccessible;
   bool lu = false;
@@ -21,13 +23,27 @@ class SuiviSites extends ChangeNotifier {
   }
 
   final List<LecteurPronostic> lecteurs;
-  // Renvoie l'adresse saisie dans la case du site (ou '' si introuvable)
   final String Function(String nomSite) adresseDe;
   final Map<String, _EtatLecture> _etats = {};
   bool _enCours = false;
   bool _arrete = false;
 
+  int get total => _etats.length;
+
+  int get nombreLus => _etats.values.where((e) => e.lu).length;
+
   EtatSite? etat(String nomSite) => _etats[nomSite]?.etat;
+
+  // Nombre de sites qui citent chaque numéro (Nationale 1)
+  Map<int, int> comptes1() {
+    final Map<int, int> comptes = {};
+    for (final _EtatLecture e in _etats.values) {
+      for (final int n in e.c1) {
+        comptes[n] = (comptes[n] ?? 0) + 1;
+      }
+    }
+    return comptes;
+  }
 
   AffichageSite? affichage(Site site) {
     final _EtatLecture? e = _etats[site.nom];
@@ -54,54 +70,79 @@ class SuiviSites extends ChangeNotifier {
     return 'lu à ${d.hour}h${deux(d.minute)}';
   }
 
+  // Une période : jusqu'à 3 tours. Au premier tour, tous les sites sont lus.
+  // Les tours suivants ne reprennent que les sites incomplets, une minute après.
   Future<void> lancer(InfosJour infos) async {
     if (_enCours) return;
     _enCours = true;
     final DateTime date = DateTime.now();
 
     try {
-      for (final LecteurPronostic l in lecteurs) {
-        final _EtatLecture e = _etats[l.nomSite]!;
-        final EtatSite avant = e.etat;
-        final InfoCourse? c1 = infos.course1;
-        final InfoCourse? c2 = infos.course2;
-        final bool lire1 = c1 != null && !c1.terminee;
-        final bool lire2 = c2 != null && !c2.terminee;
-
-        if (!lire1 && !lire2) continue;
-
-        final String adresse = adresseDe(l.nomSite);
-
-        e.enCours = true;
-        e.etat = EtatSite.inconnu;
-        _prevenir();
-
-        try {
-          final List<ResultatCourse> resultats = [];
-          if (lire1) {
-            final ResultatCourse r = await l.lire(c1, date, adresse);
-            resultats.add(r);
-            e.c1 = r.numeros;
-          }
-          if (lire2) {
-            final ResultatCourse r = await l.lire(c2, date, adresse);
-            resultats.add(r);
-            e.c2 = r.numeros;
-          }
-          e.etat = _etatFinal(resultats);
-        } catch (_) {
-          e.etat = avant == EtatSite.inconnu ? EtatSite.inaccessible : avant;
-          if (!e.lu) e.etat = EtatSite.inaccessible;
+      List<LecteurPronostic> aLire = List.of(lecteurs);
+      for (int tour = 1; tour <= 3 && aLire.isNotEmpty && !_arrete; tour++) {
+        if (tour > 1) {
+          await Future<void>.delayed(const Duration(minutes: 1));
+          if (_arrete) break;
         }
-
-        e.lu = true;
-        e.enCours = false;
-        e.heure = DateTime.now();
-        _prevenir();
+        final List<LecteurPronostic> manquants = [];
+        for (final LecteurPronostic l in aLire) {
+          if (_arrete) break;
+          final bool complet = await _lireUn(l, infos, date);
+          if (!complet) manquants.add(l);
+        }
+        aLire = manquants;
       }
     } finally {
       _enCours = false;
     }
+  }
+
+  // Lit un site pour les courses non terminées.
+  // Renvoie true si toutes les courses lues ont 6 numéros.
+  Future<bool> _lireUn(
+      LecteurPronostic l, InfosJour infos, DateTime date) async {
+    final _EtatLecture e = _etats[l.nomSite]!;
+    final InfoCourse? c1 = infos.course1;
+    final InfoCourse? c2 = infos.course2;
+    final bool lire1 = c1 != null && !c1.terminee;
+    final bool lire2 = c2 != null && !c2.terminee;
+    if (!lire1 && !lire2) return true;
+
+    final String adresse = adresseDe(l.nomSite);
+    final EtatSite avant = e.etat;
+    e.enCours = true;
+    e.etat = EtatSite.inconnu;
+    _prevenir();
+
+    bool complet = true;
+    try {
+      final List<ResultatCourse> resultats = [];
+      if (lire1) {
+        final ResultatCourse r = await l.lire(c1, date, adresse);
+        resultats.add(r);
+        // Un résultat incomplet ne remplace pas le dernier résultat complet
+        if (r.numeros.length >= nombreNumeros) e.c1 = r.numeros;
+        if (r.numeros.length < nombreNumeros) complet = false;
+      }
+      if (lire2) {
+        final ResultatCourse r = await l.lire(c2, date, adresse);
+        resultats.add(r);
+        if (r.numeros.length >= nombreNumeros) e.c2 = r.numeros;
+        if (r.numeros.length < nombreNumeros) complet = false;
+      }
+      e.etat = _etatFinal(resultats);
+      if (resultats.any((r) => r.etat != EtatSite.inaccessible)) {
+        e.heure = DateTime.now();
+      }
+    } catch (_) {
+      e.etat = avant == EtatSite.inconnu ? EtatSite.inaccessible : avant;
+      complet = false;
+    }
+
+    e.lu = true;
+    e.enCours = false;
+    _prevenir();
+    return complet;
   }
 
   EtatSite _etatFinal(List<ResultatCourse> resultats) {
@@ -109,8 +150,8 @@ class SuiviSites extends ChangeNotifier {
     if (resultats.every((r) => r.etat == EtatSite.inaccessible)) {
       return EtatSite.inaccessible;
     }
-    final bool complet = resultats.any((r) =>
-        r.etat == EtatSite.accessibleAvecPronostic && r.numeros.length >= 5);
+    final bool complet =
+        resultats.any((r) => r.numeros.length >= nombreNumeros);
     return complet
         ? EtatSite.accessibleAvecPronostic
         : EtatSite.accessibleSansPronostic;
