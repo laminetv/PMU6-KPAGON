@@ -8,6 +8,7 @@ class InfoCourse {
   final String discipline;
   final String distance;
   final String partants;
+  final List<int> arrivee; // vide tant que le résultat n'est pas publié
 
   const InfoCourse({
     required this.reference,
@@ -17,7 +18,33 @@ class InfoCourse {
     required this.discipline,
     required this.distance,
     required this.partants,
+    this.arrivee = const [],
   });
+
+  bool get terminee => arrivee.isNotEmpty;
+
+  // Complète les informations déjà connues avec une nouvelle lecture :
+  // ce qui était connu avant le départ (distance, partants) est conservé
+  InfoCourse fusionner(InfoCourse n) {
+    if (reference.isNotEmpty &&
+        n.reference.isNotEmpty &&
+        reference != n.reference) {
+      return n; // une autre course a pris la place
+    }
+    String garde(String ancien, String nouveau) =>
+        nouveau.isEmpty ? ancien : nouveau;
+
+    return InfoCourse(
+      reference: garde(reference, n.reference),
+      hippodrome: garde(hippodrome, n.hippodrome),
+      nom: garde(nom, n.nom),
+      heure: heure.isEmpty ? n.heure : heure, // l'heure prévue reste
+      discipline: garde(discipline, n.discipline),
+      distance: garde(distance, n.distance),
+      partants: garde(partants, n.partants),
+      arrivee: n.arrivee.isNotEmpty ? n.arrivee : arrivee,
+    );
+  }
 }
 
 class InfosJour {
@@ -27,6 +54,19 @@ class InfosJour {
   const InfosJour({required this.course1, required this.course2});
 
   bool get complet => course1 != null && course2 != null;
+
+  InfosJour fusionner(InfosJour n) {
+    return InfosJour(
+      course1: _fusion(course1, n.course1),
+      course2: _fusion(course2, n.course2),
+    );
+  }
+
+  static InfoCourse? _fusion(InfoCourse? a, InfoCourse? b) {
+    if (a == null) return b;
+    if (b == null) return a;
+    return a.fusionner(b);
+  }
 }
 
 abstract class LecteurSite {
