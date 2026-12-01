@@ -159,6 +159,55 @@ class _AccueilScreenState extends State<AccueilScreen>
     return partie ? 'Résultat : recherche en cours…' : 'Résultat : en attente';
   }
 
+  // Repères des 4 étapes : 1 2 sur la première ligne, 3 4 dessous
+  Widget _reperesEtapes() {
+    return GestureDetector(
+      onLongPress: () {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(_plan.resumeEtapes()),
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [_repere(1), const SizedBox(width: 4), _repere(2)],
+          ),
+          const SizedBox(height: 3),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [_repere(3), const SizedBox(width: 4), _repere(4)],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _repere(int n) {
+    return Container(
+      width: 14,
+      height: 14,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: _couleurEtape(_plan.etape(n)),
+      ),
+      child: Text(
+        '$n',
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 9,
+          fontWeight: FontWeight.bold,
+          height: 1.0,
+        ),
+      ),
+    );
+  }
+
   Widget _texteCourse(int numero) {
     final InfoCourse? c =
         numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
@@ -336,6 +385,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                                     fontSize: 12,
                                   ),
                                 ),
+                                const SizedBox(width: 8),
+                                _reperesEtapes(),
                               ],
                             ),
                           ),
@@ -571,6 +622,19 @@ class _AccueilScreenState extends State<AccueilScreen>
         );
       },
     );
+  }
+}
+
+Color _couleurEtape(EtatEtape e) {
+  switch (e) {
+    case EtatEtape.attente:
+      return const Color(0xFF757575);
+    case EtatEtape.enCours:
+      return const Color(0xFF1E88E5);
+    case EtatEtape.terminee:
+      return const Color(0xFF43A047);
+    case EtatEtape.echec:
+      return const Color(0xFFE53935);
   }
 }
 
