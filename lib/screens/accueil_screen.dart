@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../data/sites_par_defaut.dart';
 import '../models/site.dart';
+import '../services/calendrier_lectures.dart';
 import '../services/lecteur_genybet.dart';
 import '../services/lecteur_lonacionline.dart';
 import '../services/lecteur_pronostics_turf.dart';
@@ -58,8 +59,9 @@ class _AccueilScreenState extends State<AccueilScreen>
   }
 
   // L'icône d'actualisation tourne pendant toute lecture
+  // et tant qu'un résultat de course est attendu
   void _surPlan() {
-    if (_plan.enCours) {
+    if (_plan.actualise) {
       if (!_rotation.isAnimating) _rotation.repeat();
     } else {
       _rotation.stop();
@@ -117,6 +119,14 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
+  // Dernière ligne de la zone : le résultat de la course
+  String _ligneResultat(InfoCourse c) {
+    if (c.terminee) return 'Arrivée : ${c.arrivee.join(' - ')}';
+    final DateTime? depart = CalendrierLectures.depart(c, DateTime.now());
+    final bool partie = depart != null && !DateTime.now().isBefore(depart);
+    return partie ? 'Résultat : recherche en cours…' : 'Résultat : en attente';
+  }
+
   // Contenu d'une zone de course (1 = Nationale 1, 2 = Nationale 2)
   // Grande pastille R1 / C1 à gauche, informations en gros caractères à droite
   Widget _texteCourse(int numero) {
@@ -156,6 +166,8 @@ class _AccueilScreenState extends State<AccueilScreen>
       (m) => '${m[1]}\n${m[2]}',
     );
 
+    final bool aDetail = c.distance.isNotEmpty;
+
     return Row(
       children: [
         // Grande pastille avec le numéro de la course
@@ -164,7 +176,9 @@ class _AccueilScreenState extends State<AccueilScreen>
           height: 54,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: const Color(0xFFEF8A2E),
+            color: c.terminee
+                ? const Color(0xFF4A4A4A)
+                : const Color(0xFFEF8A2E),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Text(
@@ -208,21 +222,26 @@ class _AccueilScreenState extends State<AccueilScreen>
                     height: 1.15,
                   ),
                 ),
-                Text(
-                  '${c.discipline} · ${c.distance} · ${c.partants} partants',
-                  maxLines: 1,
-                  style: const TextStyle(
-                    color: AppColors.texte,
-                    fontSize: 14,
-                    height: 1.15,
+                if (aDetail)
+                  Text(
+                    '${c.discipline} · ${c.distance} · ${c.partants} partants',
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: AppColors.texte,
+                      fontSize: 14,
+                      height: 1.15,
+                    ),
                   ),
-                ),
-                const Text(
-                  'Résultat : en attente',
+                Text(
+                  _ligneResultat(c),
                   maxLines: 1,
                   style: TextStyle(
-                    color: AppColors.texteSecondaire,
-                    fontSize: 11,
+                    color: c.terminee
+                        ? AppColors.texte
+                        : AppColors.texteSecondaire,
+                    fontSize: c.terminee ? 17 : 11,
+                    fontWeight:
+                        c.terminee ? FontWeight.bold : FontWeight.normal,
                     height: 1.15,
                   ),
                 ),
