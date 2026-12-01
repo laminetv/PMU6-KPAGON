@@ -12,8 +12,8 @@ enum EtatEtape { attente, enCours, terminee, echec }
 // 2. après l'arrivée de la course 1, la course 2 prend le relais tout de suite ;
 // 3. après l'arrivée, la LONACI toutes les 30 secondes ;
 // 4. relance des sites seuls, à la demande.
-// La synthèse se refait à chaque site lu. H4, H3, H2, H1 sont figées
-// à la fin du passage ; DM (dernière minute) se recalcule jusqu'au départ.
+// H4, H3, H2, H1 : dès qu'une ligne est remplie, elle est figée et ne change plus.
+// DM (dernière minute) : recalculée à chaque lecture jusqu'au départ.
 class Planificateur extends ChangeNotifier {
   Planificateur(this.lecteur, this.suivi) {
     suivi.surLecture = _surSiteLu;
@@ -156,7 +156,6 @@ class Planificateur extends ChangeNotifier {
     _surveillerResultat();
   }
 
-  // Lit les sites pour la course en vigueur, puis fige les lignes des périodes passées
   Future<void> _lireSitesVigueur() async {
     final InfosJour? i = infos;
     if (i == null || (i.course1 == null && i.course2 == null)) return;
@@ -172,7 +171,6 @@ class Planificateur extends ChangeNotifier {
       'Sites complets : $complets sur ${suivi.total}',
     );
     _majSynthese(DateTime.now());
-    _figerPeriodes(DateTime.now());
   }
 
   Future<bool> _lireLonaci() async {
@@ -194,15 +192,6 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
-  // Heure de départ de la course en vigueur, ou null
-  DateTime? _departVigueur(DateTime maintenant) {
-    final InfosJour? i = infos;
-    if (i == null) return null;
-    final InfoCourse? c = numeroCourseVigueur(i) == 1 ? i.course1 : i.course2;
-    if (c == null || c.terminee) return null;
-    return CalendrierLectures.depart(c, maintenant);
-  }
-
   static const Map<String, Duration> _periodes = {
     'H4': Duration(hours: 4, minutes: 10),
     'H3': Duration(hours: 3, minutes: 10),
@@ -210,19 +199,9 @@ class Planificateur extends ChangeNotifier {
     'H1': Duration(hours: 1, minutes: 10),
   };
 
-  // Fige les lignes dont la période est passée (à la fin d'un passage)
-  void _figerPeriodes(DateTime maintenant) {
-    final DateTime? d = _departVigueur(maintenant);
-    if (d == null) return;
-    for (final MapEntry<String, Duration> p in _periodes.entries) {
-      if (_lignes.containsKey(p.key) &&
-          !maintenant.isBefore(d.subtract(p.value))) {
-        _figees.add(p.key);
-      }
-    }
-  }
-
-  // Synthèse de la course en vigueur : au moins 2 sites complets sur cette course
+  // Synthèse de la course en vigueur : au moins 2 sites complets sur cette course.
+  // Une ligne H remplie est figée immédiatement : elle ne change plus jusqu'à la fin.
+  // Seule DM est recalculée à chaque appel.
   void _majSynthese(DateTime maintenant) {
     final InfosJour? i = infos;
     if (i == null) return;
@@ -267,6 +246,7 @@ class Planificateur extends ChangeNotifier {
       if (_figees.contains(p.key)) continue;
       if (maintenant.isBefore(d.subtract(p.value))) continue;
       _lignes[p.key] = p.key == 'H1' ? bases() : sixChevaux();
+      _figees.add(p.key);
     }
 
     if (!maintenant.isBefore(d.subtract(const Duration(minutes: 45)))) {
@@ -327,7 +307,6 @@ class Planificateur extends ChangeNotifier {
     lectureLonaci = false;
     final bool c1Terminee = infos?.course1?.terminee ?? false;
 
-    // La course 1 vient de finir : la 2e prend le relais tout de suite
     if (!c1AvantTerminee && c1Terminee) {
       await _lireSitesVigueur();
     }
