@@ -6,6 +6,15 @@ import 'lecteur_site.dart';
 
 const int nombreNumeros = 6;
 
+// Numéro de la course en vigueur : la 1re tant qu'elle n'est pas terminée, sinon la 2e
+int numeroCourseVigueur(InfosJour i) {
+  final InfoCourse? c1 = i.course1;
+  final InfoCourse? c2 = i.course2;
+  if (c1 != null && !c1.terminee) return 1;
+  if (c2 != null) return 2;
+  return 1;
+}
+
 class _EtatLecture {
   EtatSite etat = EtatSite.inaccessible;
   bool lu = false;
@@ -27,22 +36,31 @@ class SuiviSites extends ChangeNotifier {
   final Map<String, _EtatLecture> _etats = {};
   bool _enCours = false;
   bool _arrete = false;
+  String _statut = '';
 
   int get total => _etats.length;
 
-  int get nombreLus => _etats.values.where((e) => e.lu).length;
+  // Ligne d'état affichée dans la zone d'information des sites
+  String get statut => _statut;
 
   EtatSite? etat(String nomSite) => _etats[nomSite]?.etat;
 
-  // Nombre de sites qui citent chaque numéro (Nationale 1)
-  Map<int, int> comptes1() {
-    final Map<int, int> comptes = {};
+  List<int> _liste(_EtatLecture e, int n) => n == 1 ? e.c1 : e.c2;
+
+  // Nombre de sites qui ont 6 numéros pour la course n
+  int complets(int n) =>
+      _etats.values.where((e) => _liste(e, n).length >= nombreNumeros).length;
+
+  // Nombre de sites qui citent chaque numéro, pour la course n
+  Map<int, int> comptes(int n) {
+    final Map<int, int> resultat = {};
     for (final _EtatLecture e in _etats.values) {
-      for (final int n in e.c1) {
-        comptes[n] = (comptes[n] ?? 0) + 1;
+      if (_liste(e, n).length < nombreNumeros) continue;
+      for (final int num in _liste(e, n)) {
+        resultat[num] = (resultat[num] ?? 0) + 1;
       }
     }
-    return comptes;
+    return resultat;
   }
 
   AffichageSite? affichage(Site site) {
@@ -70,23 +88,32 @@ class SuiviSites extends ChangeNotifier {
     return 'lu à ${d.hour}h${deux(d.minute)}';
   }
 
-  // Une période : jusqu'à 3 tours. Au premier tour, tous les sites sont lus.
+  // Jusqu'à 3 tours. Au premier tour, tous les sites sont lus.
   // Les tours suivants ne reprennent que les sites incomplets, une minute après.
   Future<void> lancer(InfosJour infos) async {
     if (_enCours) return;
     _enCours = true;
     final DateTime date = DateTime.now();
+    final int n = numeroCourseVigueur(infos);
 
     try {
       List<LecteurPronostic> aLire = List.of(lecteurs);
       for (int tour = 1; tour <= 3 && aLire.isNotEmpty && !_arrete; tour++) {
         if (tour > 1) {
-          await Future<void>.delayed(const Duration(minutes: 1));
+          for (int s = 60; s > 0 && !_arrete; s--) {
+            _statut =
+                'Tour $tour/3 dans $s s · ${complets(n)} sur $total complets';
+            _prevenir();
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
           if (_arrete) break;
         }
         final List<LecteurPronostic> manquants = [];
         for (final LecteurPronostic l in aLire) {
           if (_arrete) break;
+          _statut =
+              'Tour $tour/3 · ${l.nomSite} · ${complets(n)} sur $total complets';
+          _prevenir();
           final bool complet = await _lireUn(l, infos, date);
           if (!complet) manquants.add(l);
         }
@@ -94,6 +121,10 @@ class SuiviSites extends ChangeNotifier {
       }
     } finally {
       _enCours = false;
+    }
+    if (!_arrete) {
+      _statut = 'Lecture terminée · ${complets(n)} sur $total complets';
+      _prevenir();
     }
   }
 
@@ -120,15 +151,20 @@ class SuiviSites extends ChangeNotifier {
       if (lire1) {
         final ResultatCourse r = await l.lire(c1, date, adresse);
         resultats.add(r);
-        // Un résultat incomplet ne remplace pas le dernier résultat complet
-        if (r.numeros.length >= nombreNumeros) e.c1 = r.numeros;
-        if (r.numeros.length < nombreNumeros) complet = false;
+        if (r.numeros.length >= nombreNumeros) {
+          e.c1 = r.numeros;
+        } else {
+          complet = false;
+        }
       }
       if (lire2) {
         final ResultatCourse r = await l.lire(c2, date, adresse);
         resultats.add(r);
-        if (r.numeros.length >= nombreNumeros) e.c2 = r.numeros;
-        if (r.numeros.length < nombreNumeros) complet = false;
+        if (r.numeros.length >= nombreNumeros) {
+          e.c2 = r.numeros;
+        } else {
+          complet = false;
+        }
       }
       e.etat = _etatFinal(resultats);
       if (resultats.any((r) => r.etat != EtatSite.inaccessible)) {
