@@ -17,6 +17,7 @@ import '../services/lecteur_turfomania.dart';
 import '../services/lecteur_turfoo.dart';
 import '../services/lecteur_zone_turf.dart';
 import '../services/planificateur.dart';
+import '../services/stockage_sites.dart';
 import '../services/suivi_sites.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dialogue_site.dart';
@@ -57,10 +58,14 @@ class _AccueilScreenState extends State<AccueilScreen>
       LecteurTurfomania(),
       LecteurGeny(),
       LecteurTurfoo(),
-    ]);
+    ], _adresseDe);
     _plan = Planificateur(LecteurLonacionline(), _suivi);
     _plan.addListener(_surPlan);
-    _plan.demarrer();
+    StockageSites.charger().then((s) {
+      if (!mounted) return;
+      setState(() => _sites = s);
+      _plan.demarrer();
+    });
   }
 
   @override
@@ -89,6 +94,15 @@ class _AccueilScreenState extends State<AccueilScreen>
     if (_fenetreOuverte) setState(() => _fenetreOuverte = false);
   }
 
+  String _adresseDe(String nom) {
+    for (final Site s in _sites) {
+      if (s.nom == nom) return s.adresse;
+    }
+    return '';
+  }
+
+  void _sauver() => StockageSites.enregistrer(_sites);
+
   Future<void> _rafraichir() async {
     if (_plan.enCours) return;
     await _plan.forcer();
@@ -112,7 +126,10 @@ class _AccueilScreenState extends State<AccueilScreen>
     afficherDialogueSite(
       context,
       categorie: categorie,
-      onEnregistrer: (site) => setState(() => _sites.add(site)),
+      onEnregistrer: (site) => setState(() {
+        _sites.add(site);
+        _sauver();
+      }),
     );
   }
 
@@ -125,6 +142,7 @@ class _AccueilScreenState extends State<AccueilScreen>
         final int i = _sites.indexWhere(
             (s) => s.nom == ancien.nom && s.categorie == ancien.categorie);
         if (i >= 0) _sites[i] = nouveau;
+        _sauver();
       }),
     );
   }
