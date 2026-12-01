@@ -4,6 +4,8 @@ import 'lecteur_site.dart';
 
 // Lit le site pmu.lonacionline.ci avec un navigateur invisible (sans écran).
 // Ne garde que la Nationale 1 et la Nationale 2.
+// Une course en cours affiche « Attelé-2700m-18 Partants » ;
+// une course terminée affiche « Fin de course » et l'arrivée.
 class LecteurLonacionline implements LecteurSite {
   static const String _adresse = 'https://pmu.lonacionline.ci/mobile/#/home';
 
@@ -33,7 +35,9 @@ class LecteurLonacionline implements LecteurSite {
             final String texte = brut?.toString() ?? '';
             final bool pret =
                 RegExp(r'Nationale\s*2', caseSensitive: false).hasMatch(texte) &&
-                    texte.toLowerCase().contains('partants');
+                    (texte.toLowerCase().contains('partants') ||
+                        RegExp(r'fin\s+de\s+course', caseSensitive: false)
+                            .hasMatch(texte));
             if (pret) {
               t.cancel();
               if (!resultat.isCompleted) resultat.complete(texte);
@@ -99,14 +103,37 @@ class LecteurLonacionline implements LecteurSite {
   }
 
   // Extrait les informations d'une course à partir de son bloc de texte
-  InfoCourse? _lireBloc(String bloc) {
+  InfoCourse? _lireBloc(String texteBrut) {
+    // Une arrivée coupée en fin de ligne (« ...-14-\n8 ») est recollée
+    final String bloc = texteBrut.replaceAll(RegExp(r'-\s*\n\s*(?=\d)'), '-');
+
     final RegExpMatch? heure =
         RegExp(r'(\d{1,2})\s*h\s*(\d{2})').firstMatch(bloc);
+    if (heure == null) return null;
+
     final RegExpMatch? detail = RegExp(
       r'([^\s\-–]+)\s*[-–]\s*(\d+)\s*m\s*[-–]\s*(\d+)\s*Partants',
       caseSensitive: false,
     ).firstMatch(bloc);
-    if (heure == null || detail == null) return null;
+
+    final bool finie =
+        RegExp(r'fin\s+de\s+course', caseSensitive: false).hasMatch(bloc);
+
+    // Ni course à venir, ni course terminée : rien à lire
+    if (detail == null && !finie) return null;
+
+    // L'arrivée : une suite de numéros séparés par des tirets
+    List<int> arrivee = [];
+    if (finie) {
+      final RegExpMatch? a =
+          RegExp(r'(\d{1,2}(?:\s*-\s*\d{1,2}){2,})').firstMatch(bloc);
+      if (a != null) {
+        arrivee = RegExp(r'\d{1,2}')
+            .allMatches(a.group(1)!)
+            .map((m) => int.parse(m.group(0)!))
+            .toList();
+      }
+    }
 
     final RegExpMatch? ref =
         RegExp(r'\bR\s*(\d+)\s*C\s*(\d+)\b').firstMatch(bloc);
@@ -121,7 +148,10 @@ class LecteurLonacionline implements LecteurSite {
         .where((l) => !RegExp(r'^R\s*\d+(\s*C\s*\d+)?$').hasMatch(l))
         .where((l) => !RegExp(r'^C\s*\d+$').hasMatch(l))
         .where((l) => !RegExp(r'^\d{1,2}\s*h\s*\d{2}$').hasMatch(l))
+        .where((l) => !RegExp(r'^\d{1,2}(\s*-\s*\d{1,2})+$').hasMatch(l))
         .where((l) => !l.toLowerCase().contains('partants'))
+        .where((l) => !RegExp(r'fin\s+de\s+course', caseSensitive: false)
+            .hasMatch(l))
         .where((l) => !RegExp(
               r'^(quint|quart|tierc|multi|2\s*sur\s*4|coupl|pick)',
               caseSensitive: false,
@@ -133,9 +163,10 @@ class LecteurLonacionline implements LecteurSite {
       hippodrome: lignes.isNotEmpty ? lignes[0] : '',
       nom: lignes.length > 1 ? lignes[1] : '',
       heure: '${heure.group(1)}h${heure.group(2)}',
-      discipline: detail.group(1) ?? '',
-      distance: '${detail.group(2)} m',
-      partants: detail.group(3) ?? '',
+      discipline: detail?.group(1) ?? '',
+      distance: detail == null ? '' : '${detail.group(2)} m',
+      partants: detail?.group(3) ?? '',
+      arrivee: arrivee,
     );
   }
 }
