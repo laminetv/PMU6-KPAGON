@@ -4,16 +4,16 @@ import 'calendrier_lectures.dart';
 import 'lecteur_site.dart';
 import 'suivi_sites.dart';
 
-// État d'une étape : repère 1 à 4 dans la zone 1
 enum EtatEtape { attente, enCours, terminee, echec }
 
 // Lectures :
 // 1. à chaque période (H4, H3, H2, H1, puis toutes les 10 minutes à partir
-//    de 45 minutes avant le départ), la LONACI puis tous les sites ;
-// 2. après l'arrivée, la LONACI toutes les 30 secondes ;
-// 3. relance des sites seuls, à la demande.
+//    de 45 minutes avant le départ), la LONACI puis les sites ;
+// 2. après l'arrivée de la course 1, la course 2 prend le relais tout de suite ;
+// 3. après l'arrivée, la LONACI toutes les 30 secondes ;
+// 4. relance des sites seuls, à la demande.
 // Lignes de la grille : H4, H3, H2, H1 figées à leur période ;
-// DM (dernière minute) recalculée jusqu'au départ.
+// DM (dernière minute) recalculée jusqu'au départ. Elles suivent la course en vigueur.
 class Planificateur extends ChangeNotifier {
   Planificateur(this.lecteur, this.suivi);
 
@@ -26,6 +26,7 @@ class Planificateur extends ChangeNotifier {
   String message = '';
 
   final Map<String, List<List<int>>> _lignes = {};
+  String _refSynthese = '';
 
   // 1 LONACI, 2 Sites, 3 Synthèse, 4 Dernière minute
   final Map<int, EtatEtape> _etapes = {
@@ -51,7 +52,12 @@ class Planificateur extends ChangeNotifier {
 
   EtatEtape etape(int n) => _etapes[n] ?? EtatEtape.attente;
 
-  // Texte affiché par l'appui long sur les repères
+  // Numéro de la course en vigueur (1 ou 2)
+  int get numeroVigueur {
+    final InfosJour? i = infos;
+    return i == null ? 1 : numeroCourseVigueur(i);
+  }
+
   String resumeEtapes() {
     const Map<int, String> noms = {
       1: 'LONACI',
@@ -118,20 +124,7 @@ class Planificateur extends ChangeNotifier {
       }
     }
 
-    final InfosJour? i = infos;
-    if (i != null && (i.course1 != null || i.course2 != null)) {
-      _etape(2, EtatEtape.enCours, 'Lecture des sites…');
-      _prevenir();
-      await suivi.lancer(i);
-      if (!_arrete) {
-        _etape(
-          2,
-          suivi.nombreLus > 0 ? EtatEtape.terminee : EtatEtape.echec,
-          'Sites lus : ${suivi.nombreLus} sur ${suivi.total}',
-        );
-        _majSynthese(DateTime.now());
-      }
-    }
+    await _lireSitesVigueur();
 
     if (avecLonaci) {
       final DateTime suivante = _suivante(lonaciOk);
@@ -146,7 +139,7 @@ class Planificateur extends ChangeNotifier {
         message = 'Courses incomplètes, nouvel essai à $quand';
       }
     } else {
-      message = 'Sites relus : ${suivi.nombreLus} sur ${suivi.total}';
+      message = 'Sites relus : ${suivi.complets(numeroVigueur)} sur ${suivi.total} complets';
     }
 
     enCours = false;
@@ -155,12 +148,31 @@ class Planificateur extends ChangeNotifier {
     _surveillerResultat();
   }
 
+  // Lit les sites pour la course en vigueur, puis met à jour la synthèse
+  Future<void> _lireSitesVigueur() async {
+    final InfosJour? i = infos;
+    if (i == null || (i.course1 == null && i.course2 == null)) return;
+    _etape(2, EtatEtape.enCours, 'Lecture des sites…');
+    _prevenir();
+    await suivi.lancer(i);
+    if (_arrete) return;
+    final int n = numeroCourseVigueur(i);
+    final int complets = suivi.complets(n);
+    _etape(
+      2,
+      complets > 0 ? EtatEtape.terminee : EtatEtape.echec,
+      'Sites complets : $complets sur ${suivi.total}',
+    );
+    _majSynthese(DateTime.now());
+  }
+
   Future<bool> _lireLonaci() async {
     final String jour = dateDuJour();
     if (jour != _jour) {
       _jour = jour;
       infos = null;
       _lignes.clear();
+      _refSynthese = '';
     }
     try {
       final InfosJour nouveau = await lecteur.lire();
@@ -172,17 +184,29 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
+  // Synthèse de la course en vigueur : au moins 2 sites complets sur cette course
   void _majSynthese(DateTime maintenant) {
-    final InfoCourse? c = infos?.course1;
+    final InfosJour? i = infos;
+    if (i == null) return;
+    final int n = numeroCourseVigueur(i);
+    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
     if (c == null || c.terminee) return;
+
+    if (_refSynthese != c.reference) {
+      _lignes.clear();
+      _refSynthese = c.reference;
+    }
     final DateTime? d = CalendrierLectures.depart(c, maintenant);
     if (d == null) return;
 
-    final Map<int, int> comptes = suivi.comptes1();
-    if (comptes.isEmpty) {
-      _etape(3, EtatEtape.echec, 'Pas assez de numéros reçus');
+    final int complets = suivi.complets(n);
+    if (complets < 2) {
+      _etape(3, EtatEtape.echec,
+          'Synthèse impossible : moins de 2 sites complets');
       return;
     }
+
+    final Map<int, int> comptes = suivi.comptes(n);
     final List<int> classement = comptes.keys.toList()
       ..sort((a, b) {
         final int parCompte = comptes[b]!.compareTo(comptes[a]!);
@@ -217,7 +241,7 @@ class Planificateur extends ChangeNotifier {
     }
 
     _etape(3, EtatEtape.terminee,
-        'Synthèse faite sur ${suivi.nombreLus} sites');
+        'Synthèse sur $complets sites · ${c.reference}');
   }
 
   DateTime _suivante(bool lonaciOk) {
@@ -264,8 +288,17 @@ class Planificateur extends ChangeNotifier {
     enCours = true;
     lectureLonaci = true;
     _prevenir();
+
+    final bool c1AvantTerminee = infos?.course1?.terminee ?? false;
     await _lireLonaci();
     lectureLonaci = false;
+    final bool c1Terminee = infos?.course1?.terminee ?? false;
+
+    // La course 1 vient de finir : la 2e prend le relais tout de suite
+    if (!c1AvantTerminee && c1Terminee) {
+      await _lireSitesVigueur();
+    }
+
     enCours = false;
     _prevenir();
     _programmerDepart();
