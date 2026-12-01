@@ -12,12 +12,11 @@ enum EtatEtape { attente, enCours, terminee, echec }
 // 2. après l'arrivée de la course 1, la course 2 prend le relais tout de suite ;
 // 3. après l'arrivée, la LONACI toutes les 30 secondes ;
 // 4. relance des sites seuls, à la demande.
-// H4, H3, H2, H1 : dès qu'une ligne est remplie, elle est figée et ne change plus.
-// DM (dernière minute) : recalculée à chaque lecture jusqu'au départ.
+// La grille ne reçoit la synthèse qu'à la fin d'un passage de sites.
+// H4, H3, H2, H1 : une fois remplies, elles sont figées et ne changent plus.
+// DM (dernière minute) : recalculée à chaque fin de passage jusqu'au départ.
 class Planificateur extends ChangeNotifier {
-  Planificateur(this.lecteur, this.suivi) {
-    suivi.surLecture = _surSiteLu;
-  }
+  Planificateur(this.lecteur, this.suivi);
 
   final LecteurSite lecteur;
   final SuiviSites suivi;
@@ -102,11 +101,6 @@ class Planificateur extends ChangeNotifier {
 
   Future<void> relancerSites() => _cycle(avecLonaci: false);
 
-  // Appelé à chaque site lu : la grille se remplit sans attendre la fin du passage
-  void _surSiteLu() {
-    if (!_arrete) _majSynthese(DateTime.now());
-  }
-
   Future<void> _cycle({bool avecLonaci = true}) async {
     if (enCours) return;
     enCours = true;
@@ -156,6 +150,7 @@ class Planificateur extends ChangeNotifier {
     _surveillerResultat();
   }
 
+  // Lit les sites pour la course en vigueur ; la grille est mise à jour à la fin seulement
   Future<void> _lireSitesVigueur() async {
     final InfosJour? i = infos;
     if (i == null || (i.course1 == null && i.course2 == null)) return;
@@ -171,6 +166,7 @@ class Planificateur extends ChangeNotifier {
       'Sites complets : $complets sur ${suivi.total}',
     );
     _majSynthese(DateTime.now());
+    _prevenir();
   }
 
   Future<bool> _lireLonaci() async {
@@ -199,9 +195,8 @@ class Planificateur extends ChangeNotifier {
     'H1': Duration(hours: 1, minutes: 10),
   };
 
-  // Synthèse de la course en vigueur : au moins 2 sites complets sur cette course.
-  // Une ligne H remplie est figée immédiatement : elle ne change plus jusqu'à la fin.
-  // Seule DM est recalculée à chaque appel.
+  // Synthèse de la course en vigueur, écrite à la fin d'un passage.
+  // Une ligne H remplie est figée et ne change plus. DM est recalculée.
   void _majSynthese(DateTime maintenant) {
     final InfosJour? i = infos;
     if (i == null) return;
