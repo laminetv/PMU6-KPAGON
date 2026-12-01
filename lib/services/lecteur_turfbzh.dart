@@ -2,24 +2,26 @@ import '../models/site.dart';
 import 'lecteur_pronostic.dart';
 import 'lecteur_site.dart';
 
-// Lit turf.bzh : la page de la course a pour adresse la date et la référence (R1C7)
+// Lit turf.bzh : l'adresse de la course est construite à partir de la date et de R1C7
+// L'adresse de la case n'est pas utilisée pour ce site
 class LecteurTurfBzh implements LecteurPronostic {
   @override
   String get nomSite => 'Turf.bzh';
 
   @override
-  Future<ResultatCourse> lire(InfoCourse course, DateTime date) async {
+  Future<ResultatCourse> lire(
+      InfoCourse course, DateTime date, String adresse) async {
     if (!RegExp(r'^R\d+C\d+$').hasMatch(course.reference)) {
       return const ResultatCourse(EtatSite.accessibleSansPronostic);
     }
 
     final String jour = '${deux(date.day)}${deux(date.month)}${date.year}';
-    final String adresse =
+    final String url =
         'https://www.turf.bzh/pronostics-pmu-$jour-${course.reference}.html';
 
     String page;
     try {
-      page = await telecharger(adresse);
+      page = await telecharger(url);
     } catch (_) {
       return const ResultatCourse(EtatSite.inaccessible);
     }
@@ -31,7 +33,6 @@ class LecteurTurfBzh implements LecteurPronostic {
     return ResultatCourse(EtatSite.accessibleAvecPronostic, chevaux);
   }
 
-  // Lit le tableau des cotes : numéro, nom, première cote trouvée
   List<CoteCheval> _lireChevaux(String html) {
     final Map<int, CoteCheval> chevaux = {};
 
