@@ -1,37 +1,29 @@
-import '../models/site.dart';
+import 'chargeur_page.dart';
 import 'lecteur_pronostic.dart';
 import 'lecteur_site.dart';
 
-// Lit pronostics-turf.info : « synthèse par points » de la revue de presse
+// Lit la « synthèse par points » de la revue de presse à l'adresse de la case
 class LecteurPronosticsTurf implements LecteurPronostic {
   @override
   String get nomSite => 'Pronostics-Turf';
 
   @override
-  Future<ResultatCourse> lire(InfoCourse course, DateTime date) async {
-    String page;
-    try {
-      page = await telecharger(
-          'https://www.pronostics-turf.info/liste-synthese-de-pronostics-turf.php');
-    } catch (_) {
-      return const ResultatCourse(EtatSite.inaccessible);
-    }
-
-    // Ce site ne couvre que la course Quinté+ : on vérifie que c'est la bonne
-    final String texte = sansBalises(page);
-    if (course.nom.isEmpty ||
-        !normaliser(texte).contains(normaliser(course.nom))) {
-      return const ResultatCourse(EtatSite.accessibleSansPronostic);
-    }
-
-    final List<int> numeros = _lirePoints(page);
-    if (numeros.length < 5) {
-      return const ResultatCourse(EtatSite.accessibleSansPronostic);
-    }
-    return ResultatCourse.numeros(EtatSite.accessibleAvecPronostic, numeros);
+  Future<ResultatCourse> lire(
+      InfoCourse course, DateTime date, String adresse) async {
+    final PageLue p =
+        await lirePage(adresse, (html) => _extraire(html, course.nom));
+    return resultatDePage(p);
   }
 
-  // Le 2e tableau de la page est la synthèse par points : on en prend les 6 premiers
+  // Ce site ne couvre que la course Quinté+ : on vérifie que c'est la bonne
+  List<int>? _extraire(String html, String nom) {
+    final String texte = sansBalises(html);
+    if (nom.isEmpty || !normaliser(texte).contains(normaliser(nom))) {
+      return null;
+    }
+    return _lirePoints(html);
+  }
+
   List<int> _lirePoints(String html) {
     final List<RegExpMatch> images =
         RegExp(r'pronostic-1\.gif').allMatches(html).toList();
