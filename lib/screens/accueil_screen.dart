@@ -3,25 +3,40 @@ import 'package:flutter/services.dart';
 import '../data/sites_par_defaut.dart';
 import '../models/site.dart';
 import '../services/calendrier_lectures.dart';
-import '../services/lecteur_boturfers.dart';
-import '../services/lecteur_canalturf.dart';
-import '../services/lecteur_geny.dart';
+import '../services/extracteur_cotes.dart';
 import '../services/lecteur_genybet.dart';
-import '../services/lecteur_iturf.dart';
 import '../services/lecteur_lonacionline.dart';
+import '../services/lecteur_pronostic.dart';
 import '../services/lecteur_pronostics_turf.dart';
 import '../services/lecteur_site.dart';
 import '../services/lecteur_tirage_gagnant.dart';
 import '../services/lecteur_turfbzh.dart';
-import '../services/lecteur_turfomania.dart';
-import '../services/lecteur_turfoo.dart';
-import '../services/lecteur_zone_turf.dart';
 import '../services/planificateur.dart';
 import '../services/stockage_sites.dart';
 import '../services/suivi_sites.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dialogue_site.dart';
 import '../widgets/section_categorie.dart';
+
+// Sites qui ont leur propre lecteur ; tous les autres de la liste passent par le lecteur général
+const Set<String> _sitesSpecifiques = {
+  'Genybet',
+  'Turf.bzh',
+  'Tirage-Gagnant',
+  'Pronostics-Turf',
+};
+
+// Un lecteur par site de la liste : tous les sites participent à la synthèse
+List<LecteurPronostic> _tousLesLecteurs() {
+  return [
+    LecteurGenybet(),
+    LecteurTurfBzh(),
+    LecteurTirageGagnant(),
+    LecteurPronosticsTurf(),
+    for (final Site s in sitesParDefaut)
+      if (!_sitesSpecifiques.contains(s.nom)) LecteurCotesGenerique(s.nom),
+  ];
+}
 
 class AccueilScreen extends StatefulWidget {
   const AccueilScreen({super.key});
@@ -46,19 +61,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1000),
     );
-    _suivi = SuiviSites([
-      LecteurGenybet(),
-      LecteurTurfBzh(),
-      LecteurTirageGagnant(),
-      LecteurPronosticsTurf(),
-      LecteurIturf(),
-      LecteurBoturfers(),
-      LecteurZoneTurf(),
-      LecteurCanalTurf(),
-      LecteurTurfomania(),
-      LecteurGeny(),
-      LecteurTurfoo(),
-    ], _adresseDe);
+    _suivi = SuiviSites(_tousLesLecteurs(), _adresseDe);
     _plan = Planificateur(LecteurLonacionline(), _suivi);
     _plan.addListener(_surPlan);
     StockageSites.charger().then((s) {
