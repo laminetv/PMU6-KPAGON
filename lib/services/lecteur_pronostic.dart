@@ -3,7 +3,6 @@ import 'package:http/http.dart' as http;
 import '../models/site.dart';
 import 'lecteur_site.dart';
 
-// Un cheval avec sa cote
 class CoteCheval {
   final int numero;
   final String nom;
@@ -16,10 +15,6 @@ class CoteCheval {
   });
 }
 
-// Résultat d'un site pour une course :
-// l'état donne la couleur du cercle (vert, rouge, gris)
-// Un site de cotes donne des cotes : on garde les 6 plus petites.
-// Un site de pronostics donne directement ses numéros.
 class ResultatCourse {
   final EtatSite etat;
   final List<CoteCheval> chevaux;
@@ -31,7 +26,6 @@ class ResultatCourse {
       : chevaux = const [],
         _liste = numeros;
 
-  // Les 6 numéros du pronostic
   List<int> get numeros {
     if (_liste.isNotEmpty) return _liste.take(6).toList();
     final List<CoteCheval> tri = [...chevaux]
@@ -40,17 +34,15 @@ class ResultatCourse {
   }
 }
 
-// Modèle commun : un lecteur par site
 abstract class LecteurPronostic {
-  // Doit être identique au nom du site dans la liste (ex. Genybet)
   String get nomSite;
 
-  Future<ResultatCourse> lire(InfoCourse course, DateTime date);
+  // adresse : l'adresse saisie dans la case du site
+  Future<ResultatCourse> lire(InfoCourse course, DateTime date, String adresse);
 }
 
 String deux(int n) => n.toString().padLeft(2, '0');
 
-// Télécharge une page en texte (échoue si le site ne répond pas)
 Future<String> telecharger(String adresse) async {
   final http.Response reponse = await http.get(
     Uri.parse(adresse),
@@ -68,7 +60,6 @@ Future<String> telecharger(String adresse) async {
   return utf8.decode(reponse.bodyBytes, allowMalformed: true);
 }
 
-// Minuscules, sans accents ni ponctuation : pour comparer les noms de prix
 String normaliser(String texte) {
   const String avec = 'àâäáãéèêëíìîïóòôöõúùûüçñ';
   const String sans = 'aaaaaeeeeiiiiooooouuuucn';
@@ -106,14 +97,12 @@ String _entites(String texte) {
   );
 }
 
-// Enlève les balises HTML et garde le texte
 String sansBalises(String html) {
   return _entites(html.replaceAll(RegExp(r'<[^>]*>'), ' '))
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 }
 
-// Lit un nombre au début du texte : « 2,7 » ou « 7, meilleure cote » donnent 2.7 et 7
 double? lireNombre(String texte, {bool exact = false}) {
   final RegExp motif = exact
       ? RegExp(r'^\s*(\d+(?:[.,]\d+)?)\s*$')
@@ -123,7 +112,6 @@ double? lireNombre(String texte, {bool exact = false}) {
   return double.tryParse(m.group(1)!.replaceAll(',', '.'));
 }
 
-// Découpe toutes les lignes de tableau d'une page : liste de cellules en texte
 List<List<String>> lignesTableau(String html) {
   final List<List<String>> lignes = [];
   final RegExp ligne =
