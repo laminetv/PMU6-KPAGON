@@ -1,9 +1,10 @@
 import '../models/site.dart';
+import 'chargeur_page.dart';
 import 'lecteur_pronostic.dart';
 import 'lecteur_site.dart';
 
-// Lit turf.bzh : l'adresse de la course est construite à partir de la date et de R1C7
-// L'adresse de la case n'est pas utilisée pour ce site
+// Lit turf.bzh : l'adresse de la course est construite à partir de la date et de R1C7.
+// Les 6 numéros sont les 6 plus petites cotes.
 class LecteurTurfBzh implements LecteurPronostic {
   @override
   String get nomSite => 'Turf.bzh';
@@ -19,18 +20,17 @@ class LecteurTurfBzh implements LecteurPronostic {
     final String url =
         'https://www.turf.bzh/pronostics-pmu-$jour-${course.reference}.html';
 
-    String page;
-    try {
-      page = await telecharger(url);
-    } catch (_) {
-      return const ResultatCourse(EtatSite.inaccessible);
-    }
+    final PageLue p =
+        await lirePage(url, (html) => _numeros(_lireChevaux(html)));
+    return resultatDePage(p);
+  }
 
-    final List<CoteCheval> chevaux = _lireChevaux(page);
-    if (chevaux.isEmpty) {
-      return const ResultatCourse(EtatSite.accessibleSansPronostic);
-    }
-    return ResultatCourse(EtatSite.accessibleAvecPronostic, chevaux);
+  // Les 6 numéros aux plus petites cotes, du plus favori au moins favori
+  List<int>? _numeros(List<CoteCheval> chevaux) {
+    if (chevaux.isEmpty) return null;
+    final List<CoteCheval> tri = [...chevaux]
+      ..sort((a, b) => a.cote.compareTo(b.cote));
+    return tri.take(6).map((c) => c.numero).toList();
   }
 
   List<CoteCheval> _lireChevaux(String html) {
