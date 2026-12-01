@@ -2,12 +2,15 @@ import 'dart:async';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'lecteur_site.dart';
 
-// Lit le site pmu.lonacionline.ci avec un navigateur invisible (sans écran).
+// Lit pmu.lonacionline.ci avec un navigateur invisible.
 // Ne garde que la Nationale 1 et la Nationale 2.
-// Une course en cours affiche « Attelé-2700m-18 Partants » ;
-// une course terminée affiche « Fin de course » et l'arrivée.
+// Course à venir : « Attelé-2700m-18 Partants ».
+// Course terminée : « Rouge à l'arrivée 12-10-11-6-2 » ou « Fin de course ».
 class LecteurLonacionline implements LecteurSite {
   static const String _adresse = 'https://pmu.lonacionline.ci/mobile/#/home';
+
+  static final RegExp _motifArrivee =
+      RegExp(r'fin\s+de\s+course|arriv', caseSensitive: false);
 
   @override
   String get nom => 'lonacionline.ci';
@@ -25,7 +28,6 @@ class LecteurLonacionline implements LecteurSite {
         if (demarre) return;
         demarre = true;
         int essais = 0;
-        // Toutes les secondes, on regarde si les courses sont apparues
         minuteur = Timer.periodic(const Duration(seconds: 1), (t) async {
           essais++;
           try {
@@ -36,8 +38,7 @@ class LecteurLonacionline implements LecteurSite {
             final bool pret =
                 RegExp(r'Nationale\s*2', caseSensitive: false).hasMatch(texte) &&
                     (texte.toLowerCase().contains('partants') ||
-                        RegExp(r'fin\s+de\s+course', caseSensitive: false)
-                            .hasMatch(texte));
+                        _motifArrivee.hasMatch(texte));
             if (pret) {
               t.cancel();
               if (!resultat.isCompleted) resultat.complete(texte);
@@ -67,7 +68,6 @@ class LecteurLonacionline implements LecteurSite {
     }
   }
 
-  // Découpe le texte de la page en blocs « Nationale 1 », « Nationale 2 »...
   InfosJour _analyser(String texte) {
     final List<RegExpMatch> titres =
         RegExp(r'Nationale\s*(\d)', caseSensitive: false)
@@ -102,9 +102,7 @@ class LecteurLonacionline implements LecteurSite {
     return InfosJour(course1: course1, course2: course2);
   }
 
-  // Extrait les informations d'une course à partir de son bloc de texte
   InfoCourse? _lireBloc(String texteBrut) {
-    // Une arrivée coupée en fin de ligne (« ...-14-\n8 ») est recollée
     final String bloc = texteBrut.replaceAll(RegExp(r'-\s*\n\s*(?=\d)'), '-');
 
     final RegExpMatch? heure =
@@ -116,13 +114,11 @@ class LecteurLonacionline implements LecteurSite {
       caseSensitive: false,
     ).firstMatch(bloc);
 
-    final bool finie =
-        RegExp(r'fin\s+de\s+course', caseSensitive: false).hasMatch(bloc);
+    final bool finie = _motifArrivee.hasMatch(bloc);
 
-    // Ni course à venir, ni course terminée : rien à lire
     if (detail == null && !finie) return null;
 
-    // L'arrivée : une suite de numéros séparés par des tirets
+    // L'arrivée : une suite d'au moins 3 numéros séparés par des tirets
     List<int> arrivee = [];
     if (finie) {
       final RegExpMatch? a =
@@ -140,7 +136,7 @@ class LecteurLonacionline implements LecteurSite {
     final String reference =
         ref == null ? '' : 'R${ref.group(1)}C${ref.group(2)}';
 
-    // Les lignes restantes : l'hippodrome, puis le nom du prix
+    // Lignes utiles : hippodrome, puis nom du prix
     final List<String> lignes = bloc
         .split('\n')
         .map((l) => l.trim())
@@ -150,8 +146,7 @@ class LecteurLonacionline implements LecteurSite {
         .where((l) => !RegExp(r'^\d{1,2}\s*h\s*\d{2}$').hasMatch(l))
         .where((l) => !RegExp(r'^\d{1,2}(\s*-\s*\d{1,2})+$').hasMatch(l))
         .where((l) => !l.toLowerCase().contains('partants'))
-        .where((l) => !RegExp(r'fin\s+de\s+course', caseSensitive: false)
-            .hasMatch(l))
+        .where((l) => !_motifArrivee.hasMatch(l))
         .where((l) => !RegExp(
               r'^(quint|quart|tierc|multi|2\s*sur\s*4|coupl|pick)',
               caseSensitive: false,
