@@ -38,9 +38,11 @@ class SuiviSites extends ChangeNotifier {
   bool _arrete = false;
   String _statut = '';
 
+  // Appelé après chaque site lu, pour que la synthèse se mette à jour tout de suite
+  void Function()? surLecture;
+
   int get total => _etats.length;
 
-  // Ligne d'état affichée dans la zone d'information des sites
   String get statut => _statut;
 
   EtatSite? etat(String nomSite) => _etats[nomSite]?.etat;
@@ -178,6 +180,7 @@ class SuiviSites extends ChangeNotifier {
     e.lu = true;
     e.enCours = false;
     _prevenir();
+    surLecture?.call();
     return complet;
   }
 
