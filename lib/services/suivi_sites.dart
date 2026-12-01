@@ -41,6 +41,9 @@ class SuiviSites extends ChangeNotifier {
   bool _arrete = false;
   String _statut = '';
 
+  // Appelé après chaque site lu, pour que la dernière minute se mette à jour tout de suite
+  void Function()? surLecture;
+
   int get total => _etats.length;
 
   String get statut => _statut;
@@ -65,8 +68,7 @@ class SuiviSites extends ChangeNotifier {
     return resultat;
   }
 
-  // Synthèse provisoire affichée dans la fenêtre des sites pendant le passage.
-  // Elle n'est pas écrite dans la grille : la grille ne reçoit que la synthèse finale.
+  // Synthèse provisoire affichée dans la fenêtre des sites pendant le passage
   String? syntheseProvisoire(int n) {
     if (complets(n) < 2) return null;
     final Map<int, int> c = comptes(n);
@@ -198,6 +200,7 @@ class SuiviSites extends ChangeNotifier {
     e.lu = true;
     e.enCours = false;
     _prevenir();
+    surLecture?.call();
     return complet;
   }
 
