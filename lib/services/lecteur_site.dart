@@ -1,14 +1,12 @@
-// Modèle commun à tous les sites : chaque site a son propre lecteur
-
 class InfoCourse {
-  final String reference; // exemple : R1C1
+  final String reference;
   final String hippodrome;
   final String nom;
   final String heure;
   final String discipline;
   final String distance;
   final String partants;
-  final List<int> arrivee; // vide tant que le résultat n'est pas publié
+  final List<int> arrivee;
 
   const InfoCourse({
     required this.reference,
@@ -23,13 +21,13 @@ class InfoCourse {
 
   bool get terminee => arrivee.isNotEmpty;
 
-  // Complète les informations déjà connues avec une nouvelle lecture :
-  // ce qui était connu avant le départ (distance, partants) est conservé
+  // Complète les informations déjà connues avec une nouvelle lecture.
+  // L'heure vient de la dernière lecture de la LONACI (elle peut changer).
   InfoCourse fusionner(InfoCourse n) {
     if (reference.isNotEmpty &&
         n.reference.isNotEmpty &&
         reference != n.reference) {
-      return n; // une autre course a pris la place
+      return n;
     }
     String garde(String ancien, String nouveau) =>
         nouveau.isEmpty ? ancien : nouveau;
@@ -38,7 +36,7 @@ class InfoCourse {
       reference: garde(reference, n.reference),
       hippodrome: garde(hippodrome, n.hippodrome),
       nom: garde(nom, n.nom),
-      heure: heure.isEmpty ? n.heure : heure, // l'heure prévue reste
+      heure: garde(heure, n.heure),
       discipline: garde(discipline, n.discipline),
       distance: garde(distance, n.distance),
       partants: garde(partants, n.partants),
@@ -74,7 +72,6 @@ abstract class LecteurSite {
   Future<InfosJour> lire();
 }
 
-// Date du jour écrite en français, par exemple : lundi 30 novembre 2026
 String dateDuJour([DateTime? date]) {
   final DateTime n = date ?? DateTime.now();
   const jours = [
