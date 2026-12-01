@@ -14,13 +14,15 @@ class _EtatLecture {
 }
 
 class SuiviSites extends ChangeNotifier {
-  SuiviSites(this.lecteurs) {
+  SuiviSites(this.lecteurs, this.adresseDe) {
     for (final LecteurPronostic l in lecteurs) {
       _etats[l.nomSite] = _EtatLecture();
     }
   }
 
   final List<LecteurPronostic> lecteurs;
+  // Renvoie l'adresse saisie dans la case du site (ou '' si introuvable)
+  final String Function(String nomSite) adresseDe;
   final Map<String, _EtatLecture> _etats = {};
   bool _enCours = false;
   bool _arrete = false;
@@ -68,6 +70,8 @@ class SuiviSites extends ChangeNotifier {
 
         if (!lire1 && !lire2) continue;
 
+        final String adresse = adresseDe(l.nomSite);
+
         e.enCours = true;
         e.etat = EtatSite.inconnu;
         _prevenir();
@@ -75,12 +79,12 @@ class SuiviSites extends ChangeNotifier {
         try {
           final List<ResultatCourse> resultats = [];
           if (lire1) {
-            final ResultatCourse r = await l.lire(c1, date);
+            final ResultatCourse r = await l.lire(c1, date, adresse);
             resultats.add(r);
             e.c1 = r.numeros;
           }
           if (lire2) {
-            final ResultatCourse r = await l.lire(c2, date);
+            final ResultatCourse r = await l.lire(c2, date, adresse);
             resultats.add(r);
             e.c2 = r.numeros;
           }
