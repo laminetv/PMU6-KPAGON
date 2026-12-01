@@ -7,6 +7,8 @@ class InfoCourse {
   final String distance;
   final String partants;
   final List<int> arrivee;
+  // Numéros annoncés non-partants ou disqualifiés : exclus de toutes les listes à venir
+  final List<int> nonPartants;
 
   const InfoCourse({
     required this.reference,
@@ -17,12 +19,11 @@ class InfoCourse {
     required this.distance,
     required this.partants,
     this.arrivee = const [],
+    this.nonPartants = const [],
   });
 
   bool get terminee => arrivee.isNotEmpty;
 
-  // Complète les informations déjà connues avec une nouvelle lecture.
-  // L'heure vient de la dernière lecture de la LONACI (elle peut changer).
   InfoCourse fusionner(InfoCourse n) {
     if (reference.isNotEmpty &&
         n.reference.isNotEmpty &&
@@ -31,6 +32,8 @@ class InfoCourse {
     }
     String garde(String ancien, String nouveau) =>
         nouveau.isEmpty ? ancien : nouveau;
+
+    final Set<int> exclus = {...nonPartants, ...n.nonPartants};
 
     return InfoCourse(
       reference: garde(reference, n.reference),
@@ -41,6 +44,7 @@ class InfoCourse {
       distance: garde(distance, n.distance),
       partants: garde(partants, n.partants),
       arrivee: n.arrivee.isNotEmpty ? n.arrivee : arrivee,
+      nonPartants: exclus.toList()..sort(),
     );
   }
 }
