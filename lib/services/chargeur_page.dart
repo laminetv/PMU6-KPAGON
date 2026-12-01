@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:http/http.dart' as http;
-import '../models/site.dart';
 import 'lecteur_pronostic.dart';
 
 class PageLue {
@@ -19,9 +18,9 @@ String adresseComplete(String adresse) {
       : 'https://$a';
 }
 
-// Essaie 3 façons d'obtenir la page, dans l'ordre, avec des délais courts :
-// 1. téléchargement simple (8 s) ; 2. navigateur invisible (3 s d'attente, 10 s max) ;
-// 3. version ordinateur (8 s). S'arrête dès que 5 numéros sont trouvés.
+// Essaie 3 façons d'obtenir la page, dans l'ordre :
+// 1. téléchargement simple ; 2. navigateur invisible ; 3. version ordinateur.
+// S'arrête dès que 5 numéros sont trouvés.
 Future<PageLue> lirePage(
   String adresse,
   List<int>? Function(String html) extraire,
@@ -31,7 +30,7 @@ Future<PageLue> lirePage(
 
   final List<Future<String?> Function(String)> protocoles = [
     _simple,
-    _navigateur,
+    _navigateurEnFile,
     _ordinateur,
   ];
 
@@ -79,9 +78,24 @@ const Map<String, String> _entetesOrdinateur = {
 Future<String?> _simple(String url) async {
   final http.Response reponse = await http
       .get(Uri.parse(url), headers: _entetesMobile)
-      .timeout(const Duration(seconds: 8));
+      .timeout(const Duration(seconds: 6));
   if (reponse.statusCode != 200) return null;
   return utf8.decode(reponse.bodyBytes, allowMalformed: true);
+}
+
+// Un seul navigateur invisible à la fois : les lectures en parallèle attendent leur tour
+Future<void> _fileNavigateur = Future<void>.value();
+
+Future<String?> _navigateurEnFile(String url) {
+  final Completer<String?> fin = Completer<String?>();
+  _fileNavigateur = _fileNavigateur.then((_) async {
+    try {
+      fin.complete(await _navigateur(url));
+    } catch (_) {
+      fin.complete(null);
+    }
+  });
+  return fin.future;
 }
 
 Future<String?> _navigateur(String url) async {
@@ -92,7 +106,6 @@ Future<String?> _navigateur(String url) async {
     initialUrlRequest: URLRequest(url: WebUri(url)),
     initialSettings: InAppWebViewSettings(javaScriptEnabled: true),
     onLoadStop: (controleur, _) {
-      // 3 secondes pour laisser le JavaScript afficher les pronostics
       minuteur = Timer(const Duration(seconds: 3), () async {
         try {
           final dynamic brut = await controleur.evaluateJavascript(
@@ -109,7 +122,7 @@ Future<String?> _navigateur(String url) async {
   try {
     await navigateur.run();
     return await resultat.future
-        .timeout(const Duration(seconds: 10), onTimeout: () => null);
+        .timeout(const Duration(seconds: 8), onTimeout: () => null);
   } catch (_) {
     return null;
   } finally {
@@ -121,7 +134,7 @@ Future<String?> _navigateur(String url) async {
 Future<String?> _ordinateur(String url) async {
   final http.Response reponse = await http
       .get(Uri.parse(url), headers: _entetesOrdinateur)
-      .timeout(const Duration(seconds: 8));
+      .timeout(const Duration(seconds: 5));
   if (reponse.statusCode != 200) return null;
   return utf8.decode(reponse.bodyBytes, allowMalformed: true);
 }
