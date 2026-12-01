@@ -12,9 +12,9 @@ enum EtatEtape { attente, enCours, terminee, echec }
 // 2. après l'arrivée de la course 1, la course 2 prend le relais tout de suite ;
 // 3. après l'arrivée, la LONACI toutes les 30 secondes ;
 // 4. relance des sites seuls, à la demande.
-// Grille :
-// - DM (dernière minute) : se met à jour à chaque site lu, jusqu'au départ ;
-// - H4, H3, H2, H1 : écrites à la fin d'un passage, puis figées.
+// Chaque période (H4, H3, H2, H1, DM) se calcule indépendamment, à partir
+// des sites disponibles à son moment. Un numéro non-partant ou disqualifié
+// est exclu de toute ligne écrite après l'annonce. Une ligne écrite ne change plus.
 class Planificateur extends ChangeNotifier {
   Planificateur(this.lecteur, this.suivi) {
     suivi.surLecture = _surSiteLu;
@@ -103,16 +103,10 @@ class Planificateur extends ChangeNotifier {
 
   Future<void> relancerSites() => _cycle(avecLonaci: false);
 
-  // Appelé à chaque site lu : seule la dernière minute (DM) se met à jour pendant le passage
+  // Appelé à chaque site lu : la dernière minute (DM) se met à jour pendant le passage
   void _surSiteLu() {
     if (_arrete) return;
-    final InfosJour? i = infos;
-    if (i == null) return;
-    final int n = numeroCourseVigueur(i);
-    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
-    if (c == null || c.terminee) return;
-    _verifierCourse(c);
-    _majDM(DateTime.now(), n, c);
+    _majDMVigueur();
     _prevenir();
   }
 
@@ -197,6 +191,8 @@ class Planificateur extends ChangeNotifier {
       final InfosJour nouveau = await lecteur.lire();
       final InfosJour? ancien = infos;
       infos = ancien == null ? nouveau : ancien.fusionner(nouveau);
+      // Une nouvelle annonce de non-partant prend effet tout de suite sur la dernière minute
+      _majDMVigueur();
       return true;
     } catch (_) {
       return false;
@@ -219,10 +215,19 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
-  // Classement des numéros par nombre de sites qui les citent (égalités groupées)
+  // Numéros exclus pour la course n : non-partants et disqualifiés annoncés
+  Set<int> _exclus(int n) {
+    final InfosJour? i = infos;
+    if (i == null) return {};
+    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
+    return c == null ? {} : c.nonPartants.toSet();
+  }
+
+  // Classement des numéros par nombre de sites qui les citent, sans les exclus
   List<int> _classement(int n) {
     final Map<int, int> comptes = suivi.comptes(n);
-    return comptes.keys.toList()
+    final Set<int> exclus = _exclus(n);
+    return comptes.keys.where((k) => !exclus.contains(k)).toList()
       ..sort((a, b) {
         final int parCompte = comptes[b]!.compareTo(comptes[a]!);
         return parCompte != 0 ? parCompte : a.compareTo(b);
@@ -240,7 +245,18 @@ class Planificateur extends ChangeNotifier {
         cl.skip(3).take(3).toList(),
       ];
 
-  // DM : bases 3, 2, 1 recalculées à chaque site lu, dès 45 minutes avant le départ
+  // Met à jour la dernière minute (DM) pour la course en vigueur
+  void _majDMVigueur() {
+    final InfosJour? i = infos;
+    if (i == null) return;
+    final int n = numeroCourseVigueur(i);
+    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
+    if (c == null || c.terminee) return;
+    _verifierCourse(c);
+    _majDM(DateTime.now(), n, c);
+  }
+
+  // DM : bases 3, 2, 1 recalculées dès 45 minutes avant le départ, à partir des sites disponibles
   void _majDM(DateTime maintenant, int n, InfoCourse c) {
     final DateTime? d = CalendrierLectures.depart(c, maintenant);
     if (d == null) return;
@@ -249,8 +265,9 @@ class Planificateur extends ChangeNotifier {
     _lignes['DM'] = _bases(_classement(n));
   }
 
-  // Synthèse écrite à la fin d'un passage : H4, H3, H2, H1 puis DM.
-  // Une ligne H remplie est figée et ne change plus.
+  // Synthèse écrite à la fin d'un passage. Chaque période est calculée à son moment,
+  // à partir des sites disponibles : H4, H3, H2, H1 ne dépendent pas des autres.
+  // Une ligne remplie est figée et ne change plus.
   void _majSynthese(DateTime maintenant) {
     final InfosJour? i = infos;
     if (i == null) return;
