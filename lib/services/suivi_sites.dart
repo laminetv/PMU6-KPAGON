@@ -16,7 +16,8 @@ class _EtatLecture {
 // Lit les sites un par un et garde, pour chacun, la couleur du cercle
 // et les 6 numéros de son pronostic :
 // gris = en attente ou inaccessible, bleu = lecture en cours,
-// vert = pronostic recueilli, rouge = site accessible sans pronostic
+// vert = pronostic recueilli, rouge = site accessible sans pronostic.
+// Une course terminée n'est plus lue : le dernier pronostic reste affiché.
 class SuiviSites extends ChangeNotifier {
   SuiviSites(this.lecteurs) {
     for (final LecteurPronostic l in lecteurs) {
@@ -39,8 +40,7 @@ class SuiviSites extends ChangeNotifier {
     if (e.enCours) return const AffichageSite(['Lecture en cours…']);
     if (!e.lu) return const AffichageSite(['En attente de lecture']);
     if (e.etat == EtatSite.inaccessible) {
-      return AffichageSite(
-          ['Pas pu obtenir de résultat'], _heure(e.heure));
+      return AffichageSite(['Pas pu obtenir de résultat'], _heure(e.heure));
     }
     return AffichageSite(
       [_ligne('C1', e.c1), _ligne('C2', e.c2)],
@@ -65,36 +65,48 @@ class SuiviSites extends ChangeNotifier {
     _enCours = true;
     final DateTime date = DateTime.now();
 
-    for (final LecteurPronostic l in lecteurs) {
-      final _EtatLecture e = _etats[l.nomSite]!;
-      e.enCours = true;
-      e.etat = EtatSite.inconnu; // bleu
-      _prevenir();
+    try {
+      for (final LecteurPronostic l in lecteurs) {
+        final _EtatLecture e = _etats[l.nomSite]!;
+        final EtatSite avant = e.etat;
+        final InfoCourse? c1 = infos.course1;
+        final InfoCourse? c2 = infos.course2;
+        final bool lire1 = c1 != null && !c1.terminee;
+        final bool lire2 = c2 != null && !c2.terminee;
 
-      try {
-        final ResultatCourse? r1 =
-            infos.course1 == null ? null : await l.lire(infos.course1!, date);
-        final ResultatCourse? r2 =
-            infos.course2 == null ? null : await l.lire(infos.course2!, date);
-        e.c1 = r1?.numeros ?? const [];
-        e.c2 = r2?.numeros ?? const [];
-        e.etat = _etatFinal([
-          if (r1 != null) r1,
-          if (r2 != null) r2,
-        ]);
-      } catch (_) {
-        e.c1 = const [];
-        e.c2 = const [];
-        e.etat = EtatSite.inaccessible;
+        // Rien à lire (courses terminées) : on garde ce qui est affiché
+        if (!lire1 && !lire2) continue;
+
+        e.enCours = true;
+        e.etat = EtatSite.inconnu; // bleu
+        _prevenir();
+
+        try {
+          final List<ResultatCourse> resultats = [];
+          if (lire1) {
+            final ResultatCourse r = await l.lire(c1, date);
+            resultats.add(r);
+            e.c1 = r.numeros;
+          }
+          if (lire2) {
+            final ResultatCourse r = await l.lire(c2, date);
+            resultats.add(r);
+            e.c2 = r.numeros;
+          }
+          e.etat = _etatFinal(resultats);
+        } catch (_) {
+          e.etat = avant == EtatSite.inconnu ? EtatSite.inaccessible : avant;
+          if (!e.lu) e.etat = EtatSite.inaccessible;
+        }
+
+        e.lu = true;
+        e.enCours = false;
+        e.heure = DateTime.now();
+        _prevenir();
       }
-
-      e.lu = true;
-      e.enCours = false;
-      e.heure = DateTime.now();
-      _prevenir();
+    } finally {
+      _enCours = false;
     }
-
-    _enCours = false;
   }
 
   EtatSite _etatFinal(List<ResultatCourse> resultats) {
