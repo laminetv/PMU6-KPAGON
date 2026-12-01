@@ -6,6 +6,9 @@ import 'lecteur_site.dart';
 
 const int nombreNumeros = 6;
 
+// Nombre de sites lus en parallèle (les navigateurs invisibles restent un par un)
+const int lotTaille = 4;
+
 // Numéro de la course en vigueur : la 1re tant qu'elle n'est pas terminée, sinon la 2e
 int numeroCourseVigueur(InfosJour i) {
   final InfoCourse? c1 = i.course1;
@@ -90,7 +93,7 @@ class SuiviSites extends ChangeNotifier {
     return 'lu à ${d.hour}h${deux(d.minute)}';
   }
 
-  // Jusqu'à 3 tours. Au premier tour, tous les sites sont lus.
+  // Jusqu'à 3 tours. Au premier tour, tous les sites sont lus, par lots de 4.
   // Les tours suivants ne reprennent que les sites incomplets, une minute après.
   Future<void> lancer(InfosJour infos) async {
     if (_enCours) return;
@@ -110,14 +113,19 @@ class SuiviSites extends ChangeNotifier {
           }
           if (_arrete) break;
         }
+
         final List<LecteurPronostic> manquants = [];
-        for (final LecteurPronostic l in aLire) {
-          if (_arrete) break;
+        for (int k = 0; k < aLire.length && !_arrete; k += lotTaille) {
+          final List<LecteurPronostic> lot =
+              aLire.skip(k).take(lotTaille).toList();
           _statut =
-              'Tour $tour/3 · ${l.nomSite} · ${complets(n)} sur $total complets';
+              'Tour $tour/3 · ${lot.length} sites en cours · ${complets(n)} sur $total complets';
           _prevenir();
-          final bool complet = await _lireUn(l, infos, date);
-          if (!complet) manquants.add(l);
+          final List<bool> resultats =
+              await Future.wait(lot.map((l) => _lireUn(l, infos, date)));
+          for (int j = 0; j < lot.length; j++) {
+            if (!resultats[j]) manquants.add(lot[j]);
+          }
         }
         aLire = manquants;
       }
