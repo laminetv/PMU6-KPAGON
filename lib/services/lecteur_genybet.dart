@@ -3,12 +3,14 @@ import 'lecteur_pronostic.dart';
 import 'lecteur_site.dart';
 
 // Lit genybet.fr : programme du jour, puis la page de la course (numéros et cotes)
+// L'adresse de la case n'est pas utilisée : ce site a besoin de l'identifiant de la course
 class LecteurGenybet implements LecteurPronostic {
   @override
   String get nomSite => 'Genybet';
 
   @override
-  Future<ResultatCourse> lire(InfoCourse course, DateTime date) async {
+  Future<ResultatCourse> lire(
+      InfoCourse course, DateTime date, String adresse) async {
     final String jour = '${deux(date.day)}-${deux(date.month)}-${date.year}';
 
     String programme;
@@ -38,7 +40,6 @@ class LecteurGenybet implements LecteurPronostic {
     return ResultatCourse(EtatSite.accessibleAvecPronostic, chevaux);
   }
 
-  // Cherche dans le programme le lien dont le texte est le nom du prix
   String? _trouverCourse(String html, String nom) {
     final String cible = normaliser(nom);
     if (cible.isEmpty) return null;
@@ -56,7 +57,6 @@ class LecteurGenybet implements LecteurPronostic {
     return null;
   }
 
-  // Lit le tableau des partants : numéro, nom, cote en direct (ou de référence)
   List<CoteCheval> _lireChevaux(String html) {
     final Map<int, CoteCheval> chevaux = {};
 
@@ -66,7 +66,6 @@ class LecteurGenybet implements LecteurPronostic {
       if (numero == null) continue;
       if (normaliser(c.join(' ')).contains('non partant')) continue;
 
-      // La cote est dans l'une des deux dernières cellules (Live puis Réf.)
       double? cote;
       for (int i = c.length - 1; i >= c.length - 2; i--) {
         cote = lireNombre(c[i], exact: true);
