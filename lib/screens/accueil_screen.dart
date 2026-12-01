@@ -1,3 +1,7 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../data/sites_par_defaut.dart';
+import '../models/site.dart';
 import '../services/calendrier_lectures.dart';
 import '../services/lecteur_boturfers.dart';
 import '../services/lecteur_canalturf.dart';
@@ -14,3 +18,690 @@ import '../services/lecteur_turfoo.dart';
 import '../services/lecteur_zone_turf.dart';
 import '../services/planificateur.dart';
 import '../services/suivi_sites.dart';
+import '../theme/app_theme.dart';
+import '../widgets/dialogue_site.dart';
+import '../widgets/section_categorie.dart';
+
+class AccueilScreen extends StatefulWidget {
+  const AccueilScreen({super.key});
+
+  @override
+  State<AccueilScreen> createState() => _AccueilScreenState();
+}
+
+class _AccueilScreenState extends State<AccueilScreen>
+    with SingleTickerProviderStateMixin {
+  bool _fenetreOuverte = false;
+  late List<Site> _sites;
+  late final AnimationController _rotation;
+  late final Planificateur _plan;
+  late final SuiviSites _suivi;
+
+  @override
+  void initState() {
+    super.initState();
+    _sites = List.of(sitesParDefaut);
+    _rotation = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1000),
+    );
+    _suivi = SuiviSites([
+      LecteurGenybet(),
+      LecteurTurfBzh(),
+      LecteurTirageGagnant(),
+      LecteurPronosticsTurf(),
+      LecteurIturf(),
+      LecteurBoturfers(),
+      LecteurZoneTurf(),
+      LecteurCanalTurf(),
+      LecteurTurfomania(),
+      LecteurGeny(),
+      LecteurTurfoo(),
+    ]);
+    _plan = Planificateur(LecteurLonacionline(), _suivi);
+    _plan.addListener(_surPlan);
+    _plan.demarrer();
+  }
+
+  @override
+  void dispose() {
+    _plan.removeListener(_surPlan);
+    _rotation.dispose();
+    _plan.dispose();
+    _suivi.dispose();
+    super.dispose();
+  }
+
+  void _surPlan() {
+    if (_plan.actualise) {
+      if (!_rotation.isAnimating) _rotation.repeat();
+    } else {
+      _rotation.stop();
+      _rotation.value = 0;
+    }
+  }
+
+  void _ouvrirFenetre() {
+    if (!_fenetreOuverte) setState(() => _fenetreOuverte = true);
+  }
+
+  void _fermerFenetre() {
+    if (_fenetreOuverte) setState(() => _fenetreOuverte = false);
+  }
+
+  Future<void> _rafraichir() async {
+    if (_plan.enCours) return;
+    await _plan.forcer();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(_plan.message),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  List<Site> _sitesDe(Categorie categorie) {
+    return _sites.where((s) => s.categorie == categorie).map((s) {
+      final EtatSite? etat = _suivi.etat(s.nom);
+      return etat == null ? s : s.copyWith(etat: etat);
+    }).toList();
+  }
+
+  void _ajouterSite(Categorie categorie) {
+    afficherDialogueSite(
+      context,
+      categorie: categorie,
+      onEnregistrer: (site) => setState(() => _sites.add(site)),
+    );
+  }
+
+  void _editerSite(Site ancien) {
+    afficherDialogueSite(
+      context,
+      siteExistant: ancien,
+      categorie: ancien.categorie,
+      onEnregistrer: (nouveau) => setState(() {
+        final int i = _sites.indexWhere(
+            (s) => s.nom == ancien.nom && s.categorie == ancien.categorie);
+        if (i >= 0) _sites[i] = nouveau;
+      }),
+    );
+  }
+
+  String _ligneResultat(InfoCourse c) {
+    if (c.terminee) return 'Arrivée : ${c.arrivee.join(' - ')}';
+    final DateTime? depart = CalendrierLectures.depart(c, DateTime.now());
+    final bool partie = depart != null && !DateTime.now().isBefore(depart);
+    return partie ? 'Résultat : recherche en cours…' : 'Résultat : en attente';
+  }
+
+  Widget _texteCourse(int numero) {
+    final InfoCourse? c =
+        numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
+
+    if (c == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            '${numero == 1 ? '1re' : '2e'} course : '
+            '${_plan.enCours ? 'lecture en cours…' : 'en attente'}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+                color: AppColors.texte,
+                fontSize: 16,
+                fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _plan.message,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+                color: AppColors.texteSecondaire, fontSize: 13),
+          ),
+        ],
+      );
+    }
+
+    final String pastille = c.reference.replaceFirstMapped(
+      RegExp(r'^(R\d+)(C\d+)$'),
+      (m) => '${m[1]}\n${m[2]}',
+    );
+
+    final bool aDetail = c.distance.isNotEmpty;
+
+    return Row(
+      children: [
+        Container(
+          width: 54,
+          height: 54,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: c.terminee
+                ? const Color(0xFF4A4A4A)
+                : const Color(0xFFEF8A2E),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            pastille.isEmpty ? '—' : pastille,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              height: 1.1,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${c.hippodrome}  ·  ${c.heure}',
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: AppColors.texteSecondaire,
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    height: 1.1,
+                  ),
+                ),
+                Text(
+                  c.nom,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: AppColors.texte,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    height: 1.15,
+                  ),
+                ),
+                if (aDetail)
+                  Text(
+                    '${c.discipline} · ${c.distance} · ${c.partants} partants',
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: AppColors.texte,
+                      fontSize: 14,
+                      height: 1.15,
+                    ),
+                  ),
+                Text(
+                  _ligneResultat(c),
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: c.terminee
+                        ? AppColors.texte
+                        : AppColors.texteSecondaire,
+                    fontSize: c.terminee ? 17 : 11,
+                    fontWeight:
+                        c.terminee ? FontWeight.bold : FontWeight.normal,
+                    height: 1.15,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_fenetreOuverte,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _fermerFenetre();
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: const SystemUiOverlayStyle(
+          statusBarColor: Color(0xFF000000),
+          statusBarIconBrightness: Brightness.light,
+          systemNavigationBarColor: Color(0xFF000000),
+          systemNavigationBarDividerColor: Color(0xFF000000),
+          systemNavigationBarIconBrightness: Brightness.light,
+          systemNavigationBarContrastEnforced: false,
+        ),
+        child: MediaQuery.withClampedTextScaling(
+          minScaleFactor: 1.0,
+          maxScaleFactor: 1.0,
+          child: Scaffold(
+            backgroundColor: AppColors.fond,
+            body: ListenableBuilder(
+              listenable: Listenable.merge([_plan, _suivi]),
+              builder: (context, _) {
+                return Container(
+                  color: AppColors.fond,
+                  child: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _zone(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 6),
+                            enfant: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    dateDuJour(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppColors.texte,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                const Text(
+                                  'V1.0',
+                                  style: TextStyle(
+                                    color: AppColors.texteSecondaire,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          _zone(
+                            hauteur: 92,
+                            padding: const EdgeInsets.all(8),
+                            enfant: Stack(
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 30),
+                                  child: _texteCourse(1),
+                                ),
+                                Positioned(
+                                  top: 0,
+                                  right: 0,
+                                  child: GestureDetector(
+                                    onTap: _fermerFenetre,
+                                    onLongPress: _ouvrirFenetre,
+                                    child: Icon(
+                                      _fenetreOuverte
+                                          ? Icons.keyboard_arrow_up
+                                          : Icons.keyboard_arrow_down,
+                                      color: AppColors.texte,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          _zone(
+                            hauteur: 92,
+                            padding: const EdgeInsets.all(8),
+                            enfant: Stack(
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 30),
+                                  child: _texteCourse(2),
+                                ),
+                                Positioned(
+                                  top: 0,
+                                  right: 0,
+                                  child: GestureDetector(
+                                    onLongPress: _rafraichir,
+                                    child: AnimatedBuilder(
+                                      animation: _rotation,
+                                      builder: (context, child) {
+                                        return Transform.rotate(
+                                          angle:
+                                              _rotation.value * 2 * 3.14159265,
+                                          child: child,
+                                        );
+                                      },
+                                      child: const Icon(Icons.refresh,
+                                          color: AppColors.texte),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          _zone(
+                            hauteur: 64,
+                            enfant: const Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Dernière minute : partants, forfaits',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        color: AppColors.texte,
+                                        fontSize: 13)),
+                                Text('Ligne 2 à compléter',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        color: AppColors.texteSecondaire,
+                                        fontSize: 13)),
+                              ],
+                            ),
+                          ),
+
+                          Expanded(
+                            child:
+                                _fenetreOuverte ? _vueSites() : _vueGrille(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _vueSites() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _zone(
+          hauteur: 64,
+          enfant: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Zone d\'information : numéro sélectionné',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: AppColors.texte, fontSize: 13)),
+              Text('Ligne 2 à compléter',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: AppColors.texteSecondaire, fontSize: 13)),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              SectionCategorie(
+                titre: 'COTES EN TEMPS RÉEL',
+                sites: _sitesDe(Categorie.cotes),
+                onAjouter: () => _ajouterSite(Categorie.cotes),
+                onEditer: _editerSite,
+                affichageDe: _suivi.affichage,
+              ),
+              SectionCategorie(
+                titre: 'MUSIQUE ET STATISTIQUES',
+                sites: _sitesDe(Categorie.musique),
+                onAjouter: () => _ajouterSite(Categorie.musique),
+                onEditer: _editerSite,
+                affichageDe: _suivi.affichage,
+              ),
+              SectionCategorie(
+                titre: 'SYNTHÈSE DE LA PRESSE',
+                sites: _sitesDe(Categorie.presse),
+                onAjouter: () => _ajouterSite(Categorie.presse),
+                onEditer: _editerSite,
+                affichageDe: _suivi.affichage,
+              ),
+              SectionCategorie(
+                titre: 'STATS JOCKEYS / ENTRAÎNEURS & ARRIVÉES EN DIRECT',
+                sites: _sitesDe(Categorie.jockeys),
+                onAjouter: () => _ajouterSite(Categorie.jockeys),
+                onEditer: _editerSite,
+                affichageDe: _suivi.affichage,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _vueGrille() {
+    return LayoutBuilder(
+      builder: (context, contraintes) {
+        final double largeurDispo =
+            contraintes.maxWidth - 2 - 8 - 14 - 4 - 56 - 14;
+        final double largeur =
+            (largeurDispo / 5.6).floorToDouble().clamp(28.0, 52.0);
+
+        final double hauteurDispo =
+            contraintes.maxHeight - 2 - 5 * 13 - 2 * 24;
+        final double hauteur = (hauteurDispo / 5)
+            .floorToDouble()
+            .clamp(40.0, largeur * 1.6);
+
+        return Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: AppColors.bordure),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
+            child: Column(
+              children: [
+                _ligne(
+                    groupes: const [1, 2, 3],
+                    base: true,
+                    bouton: null,
+                    largeur: largeur,
+                    hauteur: hauteur,
+                    trait: true),
+                _ligne(
+                    groupes: const [1, 2, 3],
+                    base: true,
+                    bouton: 'H1',
+                    largeur: largeur,
+                    hauteur: hauteur,
+                    trait: true),
+                _ligne(
+                    groupes: const [3, 3],
+                    base: false,
+                    bouton: 'H2',
+                    largeur: largeur,
+                    hauteur: hauteur,
+                    trait: true),
+                _ligne(
+                    groupes: const [3, 3],
+                    base: false,
+                    bouton: 'H3',
+                    largeur: largeur,
+                    hauteur: hauteur,
+                    trait: true),
+                _ligne(
+                    groupes: const [3, 3],
+                    base: false,
+                    bouton: 'H4',
+                    largeur: largeur,
+                    hauteur: hauteur,
+                    trait: false),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+Widget _zone({
+  double? hauteur,
+  required Widget enfant,
+  EdgeInsets padding = const EdgeInsets.all(10),
+}) {
+  return Container(
+    height: hauteur,
+    margin: const EdgeInsets.only(bottom: 8),
+    padding: padding,
+    decoration: BoxDecoration(
+      border: Border.all(color: AppColors.bordure),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: enfant,
+  );
+}
+
+Widget _ligne({
+  required List<int> groupes,
+  required bool base,
+  String? bouton,
+  required double largeur,
+  required double hauteur,
+  required bool trait,
+}) {
+  return Container(
+    padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+    decoration: BoxDecoration(
+      border: trait
+          ? const Border(
+              bottom: BorderSide(color: AppColors.bordure, width: 0.5))
+          : null,
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (int i = 0; i < groupes.length; i++) ...[
+                  if (i > 0)
+                    base
+                        ? Container(
+                            width: 1,
+                            height: hauteur + 24,
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            color: AppColors.bordure,
+                          )
+                        : const SizedBox(width: 8),
+                  _groupe(groupes[i],
+                      base: base, largeur: largeur, hauteur: hauteur),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const Icon(Icons.arrow_forward, size: 14, color: AppColors.texte),
+        const SizedBox(width: 4),
+        SizedBox(
+          width: 56,
+          child: Center(
+            child: bouton != null
+                ? _boutonRond(bouton)
+                : const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('DERNIÈRE',
+                          style: TextStyle(
+                              color: AppColors.texte,
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold)),
+                      Text('MINUTE',
+                          style: TextStyle(
+                              color: AppColors.texte,
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+Widget _groupe(
+  int n, {
+  required bool base,
+  required double largeur,
+  required double hauteur,
+}) {
+  final double pas = largeur * 0.87;
+  final double largeurGroupe = largeur + (n - 1) * pas;
+
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      SizedBox(
+        width: largeurGroupe,
+        height: hauteur,
+        child: Stack(
+          children: [
+            for (int i = 0; i < n; i++)
+              Positioned(
+                left: i * pas,
+                top: 0,
+                child: Container(
+                  width: largeur,
+                  height: hauteur,
+                  decoration: BoxDecoration(
+                    color: AppColors.carte,
+                    border: Border.all(color: AppColors.bordure),
+                    borderRadius: BorderRadius.circular(largeur / 2),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      if (base) ...[
+        const SizedBox(height: 4),
+        Container(width: largeurGroupe, height: 2, color: AppColors.rouge),
+        SizedBox(
+          width: largeurGroupe,
+          child: const Center(
+            child: Text(
+              'BASE',
+              style: TextStyle(
+                  color: AppColors.texte,
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold),
+            ),
+          ),
+        ),
+      ],
+    ],
+  );
+}
+
+Widget _boutonRond(String texte) {
+  return Container(
+    width: 48,
+    height: 48,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: const Color(0xFF333333),
+      border: Border.all(color: AppColors.bordure),
+    ),
+    child: Text(
+      texte,
+      style: const TextStyle(
+          color: AppColors.texte,
+          fontWeight: FontWeight.bold,
+          fontSize: 16),
+    ),
+  );
+}
