@@ -491,8 +491,11 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
+  // Zone 5 : ligne 1 = synthèse provisoire (ou « Sites complets ») et compteur à droite ;
+  // ligne 2 = compte à rebours et progression
   Widget _vueSites() {
     final int n = _plan.numeroVigueur;
+    final String? provisoire = _suivi.syntheseProvisoire(n);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -505,13 +508,16 @@ class _AccueilScreenState extends State<AccueilScreen>
               children: [
                 Row(
                   children: [
-                    const Expanded(
-                      child: Text('Sites complets',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              color: AppColors.texte, fontSize: 13)),
+                    Expanded(
+                      child: Text(
+                        provisoire ?? 'Sites complets',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: AppColors.texte, fontSize: 13),
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Text('${_suivi.complets(n)} sur ${_suivi.total}',
                         maxLines: 1,
                         style: const TextStyle(
