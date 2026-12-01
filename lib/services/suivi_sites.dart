@@ -5,7 +5,7 @@ import 'lecteur_pronostic.dart';
 import 'lecteur_site.dart';
 
 class _EtatLecture {
-  EtatSite etat = EtatSite.inaccessible; // gris : en attente de lecture
+  EtatSite etat = EtatSite.inaccessible;
   bool lu = false;
   bool enCours = false;
   List<int> c1 = const [];
@@ -13,11 +13,6 @@ class _EtatLecture {
   DateTime? heure;
 }
 
-// Lit les sites un par un et garde, pour chacun, la couleur du cercle
-// et les 6 numéros de son pronostic :
-// gris = en attente ou inaccessible, bleu = lecture en cours,
-// vert = pronostic recueilli, rouge = site accessible sans pronostic.
-// Une course terminée n'est plus lue : le dernier pronostic reste affiché.
 class SuiviSites extends ChangeNotifier {
   SuiviSites(this.lecteurs) {
     for (final LecteurPronostic l in lecteurs) {
@@ -30,10 +25,8 @@ class SuiviSites extends ChangeNotifier {
   bool _enCours = false;
   bool _arrete = false;
 
-  // Renvoie null si le site n'est pas lu par l'application
   EtatSite? etat(String nomSite) => _etats[nomSite]?.etat;
 
-  // Ce que la carte du site affiche sous son nom
   AffichageSite? affichage(Site site) {
     final _EtatLecture? e = _etats[site.nom];
     if (e == null) return null;
@@ -59,7 +52,6 @@ class SuiviSites extends ChangeNotifier {
     return 'lu à ${d.hour}h${deux(d.minute)}';
   }
 
-  // Lit les sites un par un, dans l'ordre de la liste
   Future<void> lancer(InfosJour infos) async {
     if (_enCours) return;
     _enCours = true;
@@ -74,11 +66,10 @@ class SuiviSites extends ChangeNotifier {
         final bool lire1 = c1 != null && !c1.terminee;
         final bool lire2 = c2 != null && !c2.terminee;
 
-        // Rien à lire (courses terminées) : on garde ce qui est affiché
         if (!lire1 && !lire2) continue;
 
         e.enCours = true;
-        e.etat = EtatSite.inconnu; // bleu
+        e.etat = EtatSite.inconnu;
         _prevenir();
 
         try {
@@ -114,10 +105,11 @@ class SuiviSites extends ChangeNotifier {
     if (resultats.every((r) => r.etat == EtatSite.inaccessible)) {
       return EtatSite.inaccessible;
     }
-    if (resultats.any((r) => r.etat == EtatSite.accessibleAvecPronostic)) {
-      return EtatSite.accessibleAvecPronostic;
-    }
-    return EtatSite.accessibleSansPronostic;
+    final bool complet = resultats.any((r) =>
+        r.etat == EtatSite.accessibleAvecPronostic && r.numeros.length >= 5);
+    return complet
+        ? EtatSite.accessibleAvecPronostic
+        : EtatSite.accessibleSansPronostic;
   }
 
   void _prevenir() {
