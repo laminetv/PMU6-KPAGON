@@ -12,6 +12,9 @@ class LecteurLonacionline implements LecteurSite {
   static final RegExp _motifArrivee =
       RegExp(r'fin\s+de\s+course|arriv', caseSensitive: false);
 
+  static final RegExp _motifExclu =
+      RegExp(r'non\s*partant|disqualif', caseSensitive: false);
+
   @override
   String get nom => 'lonacionline.ci';
 
@@ -118,7 +121,6 @@ class LecteurLonacionline implements LecteurSite {
 
     if (detail == null && !finie) return null;
 
-    // L'arrivée : une suite d'au moins 3 numéros séparés par des tirets
     List<int> arrivee = [];
     if (finie) {
       final RegExpMatch? a =
@@ -131,12 +133,25 @@ class LecteurLonacionline implements LecteurSite {
       }
     }
 
+    // Non-partants et disqualifiés annoncés dans le bloc (repérage provisoire)
+    final Set<int> exclus = {};
+    for (final RegExp motif in [
+      RegExp(r'(\d{1,2})\s*(?:-|:|\.)?\s*non\s*partant', caseSensitive: false),
+      RegExp(r'non\s*partant\s*(?:-|:|n°|n)?\s*(\d{1,2})',
+          caseSensitive: false),
+      RegExp(r'(\d{1,2})[^\n\d]{0,30}disqualif', caseSensitive: false),
+    ]) {
+      for (final RegExpMatch m in motif.allMatches(bloc)) {
+        final int? k = int.tryParse(m.group(1)!);
+        if (k != null && k >= 1 && k <= 30) exclus.add(k);
+      }
+    }
+
     final RegExpMatch? ref =
         RegExp(r'\bR\s*(\d+)\s*C\s*(\d+)\b').firstMatch(bloc);
     final String reference =
         ref == null ? '' : 'R${ref.group(1)}C${ref.group(2)}';
 
-    // Lignes utiles : hippodrome, puis nom du prix
     final List<String> lignes = bloc
         .split('\n')
         .map((l) => l.trim())
@@ -147,6 +162,7 @@ class LecteurLonacionline implements LecteurSite {
         .where((l) => !RegExp(r'^\d{1,2}(\s*-\s*\d{1,2})+$').hasMatch(l))
         .where((l) => !l.toLowerCase().contains('partants'))
         .where((l) => !_motifArrivee.hasMatch(l))
+        .where((l) => !_motifExclu.hasMatch(l))
         .where((l) => !RegExp(
               r'^(quint|quart|tierc|multi|2\s*sur\s*4|coupl|pick)',
               caseSensitive: false,
@@ -162,6 +178,7 @@ class LecteurLonacionline implements LecteurSite {
       distance: detail == null ? '' : '${detail.group(2)} m',
       partants: detail?.group(3) ?? '',
       arrivee: arrivee,
+      nonPartants: exclus.toList()..sort(),
     );
   }
 }
