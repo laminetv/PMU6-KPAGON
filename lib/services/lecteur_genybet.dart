@@ -1,9 +1,11 @@
 import '../models/site.dart';
+import 'chargeur_page.dart';
 import 'lecteur_pronostic.dart';
 import 'lecteur_site.dart';
 
-// Lit genybet.fr : programme du jour, puis la page de la course (numéros et cotes)
-// L'adresse de la case n'est pas utilisée : ce site a besoin de l'identifiant de la course
+// Lit genybet.fr : le programme du jour donne l'identifiant de la course,
+// puis la page des partants donne les cotes. Les 6 numéros sont les 6 plus petites cotes.
+// L'adresse de la case n'est pas utilisée : ce site a besoin de l'identifiant de la course.
 class LecteurGenybet implements LecteurPronostic {
   @override
   String get nomSite => 'Genybet';
@@ -25,19 +27,19 @@ class LecteurGenybet implements LecteurPronostic {
       return const ResultatCourse(EtatSite.accessibleSansPronostic);
     }
 
-    String page;
-    try {
-      page = await telecharger(
-          'https://www.genybet.fr/courses/partants-pronostics/$id');
-    } catch (_) {
-      return const ResultatCourse(EtatSite.inaccessible);
-    }
+    final PageLue p = await lirePage(
+      'https://www.genybet.fr/courses/partants-pronostics/$id',
+      (html) => _numeros(_lireChevaux(html)),
+    );
+    return resultatDePage(p);
+  }
 
-    final List<CoteCheval> chevaux = _lireChevaux(page);
-    if (chevaux.isEmpty) {
-      return const ResultatCourse(EtatSite.accessibleSansPronostic);
-    }
-    return ResultatCourse(EtatSite.accessibleAvecPronostic, chevaux);
+  // Les 6 numéros aux plus petites cotes, du plus favori au moins favori
+  List<int>? _numeros(List<CoteCheval> chevaux) {
+    if (chevaux.isEmpty) return null;
+    final List<CoteCheval> tri = [...chevaux]
+      ..sort((a, b) => a.cote.compareTo(b.cote));
+    return tri.take(6).map((c) => c.numero).toList();
   }
 
   String? _trouverCourse(String html, String nom) {
