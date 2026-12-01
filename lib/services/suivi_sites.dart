@@ -41,9 +41,6 @@ class SuiviSites extends ChangeNotifier {
   bool _arrete = false;
   String _statut = '';
 
-  // Appelé après chaque site lu, pour que la synthèse se mette à jour tout de suite
-  void Function()? surLecture;
-
   int get total => _etats.length;
 
   String get statut => _statut;
@@ -66,6 +63,19 @@ class SuiviSites extends ChangeNotifier {
       }
     }
     return resultat;
+  }
+
+  // Synthèse provisoire affichée dans la fenêtre des sites pendant le passage.
+  // Elle n'est pas écrite dans la grille : la grille ne reçoit que la synthèse finale.
+  String? syntheseProvisoire(int n) {
+    if (complets(n) < 2) return null;
+    final Map<int, int> c = comptes(n);
+    final List<int> classement = c.keys.toList()
+      ..sort((a, b) {
+        final int parCompte = c[b]!.compareTo(c[a]!);
+        return parCompte != 0 ? parCompte : a.compareTo(b);
+      });
+    return 'Provisoire : ${classement.take(6).join(' · ')}';
   }
 
   AffichageSite? affichage(Site site) {
@@ -188,7 +198,6 @@ class SuiviSites extends ChangeNotifier {
     e.lu = true;
     e.enCours = false;
     _prevenir();
-    surLecture?.call();
     return complet;
   }
 
