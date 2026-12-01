@@ -1,18 +1,19 @@
 import 'lecteur_site.dart';
 
-// Calcule les heures de lecture à partir de l'heure de départ des courses
 class CalendrierLectures {
-  // Heure de départ (ex. « 12h55 ») pour le jour donné
+  // L'heure de la LONACI est celle de Côte d'Ivoire (UTC+0) :
+  // on la convertit en heure du téléphone (Paris en hiver : +1 h)
   static DateTime? depart(InfoCourse course, DateTime jour) {
-    final RegExpMatch? m = RegExp(r'(\d{1,2})h(\d{2})').firstMatch(course.heure);
+    final RegExpMatch? m =
+        RegExp(r'(\d{1,2})h(\d{2})').firstMatch(course.heure);
     if (m == null) return null;
-    return DateTime(
+    return DateTime.utc(
       jour.year,
       jour.month,
       jour.day,
       int.parse(m.group(1)!),
       int.parse(m.group(2)!),
-    );
+    ).toLocal();
   }
 
   // 10 minutes avant H4, H3, H2, H1,
@@ -28,7 +29,6 @@ class CalendrierLectures {
     return liste;
   }
 
-  // Prochaine lecture prévue pour les deux courses, ou null s'il n'y en a plus
   static DateTime? prochaine(InfosJour infos, DateTime maintenant) {
     final List<DateTime> toutes = [];
     for (final InfoCourse? c in [infos.course1, infos.course2]) {
