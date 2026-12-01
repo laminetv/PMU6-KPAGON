@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../data/sites_par_defaut.dart';
@@ -38,6 +39,35 @@ List<LecteurPronostic> _tousLesLecteurs() {
   ];
 }
 
+// Fenêtres de chaque bouton, en minutes avant le départ de la course en vigueur.
+// Pendant sa fenêtre, le bouton affiche le temps restant ; sinon il affiche son nom.
+const Map<String, List<int>> _fenetres = {
+  'H4': [240, 180],
+  'H3': [180, 120],
+  'H2': [120, 60],
+  'H1': [60, 45],
+  'DM': [45, 0],
+};
+
+// Heure de départ de la course en vigueur, selon la LONACI
+DateTime? _departVigueur(InfosJour? i) {
+  if (i == null) return null;
+  final InfoCourse? c = numeroCourseVigueur(i) == 1 ? i.course1 : i.course2;
+  if (c == null || c.terminee) return null;
+  return CalendrierLectures.depart(c, DateTime.now());
+}
+
+// Temps restant de la fenêtre de la période, ou null si la période n'est pas active
+String? _compteARebours(String cle, DateTime? depart, DateTime maintenant) {
+  if (depart == null) return null;
+  final List<int> f = _fenetres[cle]!;
+  final DateTime debut = depart.subtract(Duration(minutes: f[0]));
+  final DateTime fin = depart.subtract(Duration(minutes: f[1]));
+  if (maintenant.isBefore(debut) || !maintenant.isBefore(fin)) return null;
+  final int restes = (fin.difference(maintenant).inSeconds / 60).ceil();
+  return '$restes min';
+}
+
 class AccueilScreen extends StatefulWidget {
   const AccueilScreen({super.key});
 
@@ -52,6 +82,7 @@ class _AccueilScreenState extends State<AccueilScreen>
   late final AnimationController _rotation;
   late final Planificateur _plan;
   late final SuiviSites _suivi;
+  Timer? _horloge;
 
   @override
   void initState() {
@@ -64,6 +95,10 @@ class _AccueilScreenState extends State<AccueilScreen>
     _suivi = SuiviSites(_tousLesLecteurs(), _adresseDe);
     _plan = Planificateur(LecteurLonacionline(), _suivi);
     _plan.addListener(_surPlan);
+    // Rafraîchit les compteurs des boutons toutes les 30 secondes
+    _horloge = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
     StockageSites.charger().then((s) {
       if (!mounted) return;
       setState(() => _sites = s);
@@ -73,6 +108,7 @@ class _AccueilScreenState extends State<AccueilScreen>
 
   @override
   void dispose() {
+    _horloge?.cancel();
     _plan.removeListener(_surPlan);
     _rotation.dispose();
     _plan.dispose();
@@ -576,6 +612,9 @@ class _AccueilScreenState extends State<AccueilScreen>
   }
 
   Widget _vueGrille() {
+    final DateTime maintenant = DateTime.now();
+    final DateTime? depart = _departVigueur(_plan.infos);
+
     return LayoutBuilder(
       builder: (context, contraintes) {
         final double largeurDispo =
@@ -603,6 +642,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [1, 2, 3],
                     base: true,
                     bouton: null,
+                    compteur: _compteARebours('DM', depart, maintenant),
                     contenu: _plan.ligne('DM'),
                     largeur: largeur,
                     hauteur: hauteur,
@@ -611,6 +651,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [1, 2, 3],
                     base: true,
                     bouton: 'H1',
+                    compteur: _compteARebours('H1', depart, maintenant),
                     contenu: _plan.ligne('H1'),
                     largeur: largeur,
                     hauteur: hauteur,
@@ -619,6 +660,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [3, 3],
                     base: false,
                     bouton: 'H2',
+                    compteur: _compteARebours('H2', depart, maintenant),
                     contenu: _plan.ligne('H2'),
                     largeur: largeur,
                     hauteur: hauteur,
@@ -627,6 +669,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [3, 3],
                     base: false,
                     bouton: 'H3',
+                    compteur: _compteARebours('H3', depart, maintenant),
                     contenu: _plan.ligne('H3'),
                     largeur: largeur,
                     hauteur: hauteur,
@@ -635,6 +678,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [3, 3],
                     base: false,
                     bouton: 'H4',
+                    compteur: _compteARebours('H4', depart, maintenant),
                     contenu: _plan.ligne('H4'),
                     largeur: largeur,
                     hauteur: hauteur,
@@ -682,6 +726,7 @@ Widget _ligne({
   required List<int> groupes,
   required bool base,
   String? bouton,
+  String? compteur,
   required List<List<int>> contenu,
   required double largeur,
   required double hauteur,
@@ -731,22 +776,38 @@ Widget _ligne({
           width: 56,
           child: Center(
             child: bouton != null
-                ? _boutonRond(bouton)
-                : const Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('DERNIÈRE',
-                          style: TextStyle(
-                              color: AppColors.texte,
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold)),
-                      Text('MINUTE',
-                          style: TextStyle(
-                              color: AppColors.texte,
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold)),
-                    ],
-                  ),
+                ? _boutonRond(compteur ?? bouton, compteur: compteur != null)
+                : compteur != null
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('DÉPART',
+                              style: TextStyle(
+                                  color: AppColors.texte,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold)),
+                          Text(compteur,
+                              style: const TextStyle(
+                                  color: AppColors.texte,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold)),
+                        ],
+                      )
+                    : const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('DERNIÈRE',
+                              style: TextStyle(
+                                  color: AppColors.texte,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold)),
+                          Text('MINUTE',
+                              style: TextStyle(
+                                  color: AppColors.texte,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold)),
+                        ],
+                      ),
           ),
         ),
       ],
@@ -821,7 +882,8 @@ Widget _groupe(
   );
 }
 
-Widget _boutonRond(String texte) {
+// Bouton rond : affiche le nom de la période, ou son compte à rebours (texte plus petit)
+Widget _boutonRond(String texte, {bool compteur = false}) {
   return Container(
     width: 48,
     height: 48,
@@ -833,10 +895,10 @@ Widget _boutonRond(String texte) {
     ),
     child: Text(
       texte,
-      style: const TextStyle(
+      style: TextStyle(
           color: AppColors.texte,
           fontWeight: FontWeight.bold,
-          fontSize: 16),
+          fontSize: compteur ? 11 : 16),
     ),
   );
 }
