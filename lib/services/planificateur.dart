@@ -11,10 +11,12 @@ enum EtatEtape { attente, enCours, terminee, echec }
 //    avant son heure (ou tout de suite si l'heure est déjà passée) ;
 // 2. à la fin d'un passage complet (3 tours), les périodes dont l'heure est passée
 //    sont écrites une seule fois, puis figées ;
-// 3. DM (dernière minute) : recalculée à la fin de chaque passage complet et à
+// 3. démarrage tardif : une période déjà passée à l'ouverture s'écrit dès qu'un
+//    site est complet, avec la synthèse provisoire ;
+// 4. DM (dernière minute) : recalculée à la fin de chaque passage complet et à
 //    chaque lecture programmée (toutes les 10 minutes), jusqu'au départ ;
-// 4. après l'arrivée de la course 1, la course 2 prend le relais ;
-// 5. après l'arrivée, la LONACI toutes les 30 secondes.
+// 5. après l'arrivée de la course 1, la course 2 prend le relais ;
+// 6. après l'arrivée, la LONACI toutes les 30 secondes.
 class Planificateur extends ChangeNotifier {
   Planificateur(this.lecteur, this.suivi) {
     suivi.surLecture = _surSiteLu;
@@ -32,6 +34,8 @@ class Planificateur extends ChangeNotifier {
   final Set<String> _figees = {};
   // Périodes dont le passage des sites a déjà été lancé pour cette course
   final Set<String> _passages = {};
+  // Périodes déjà passées au moment de leur premier passage (démarrage tardif)
+  final Set<String> _tardives = {};
   String _refSynthese = '';
 
   // 1 LONACI, 2 Sites, 3 Synthèse, 4 Dernière minute
@@ -114,10 +118,10 @@ class Planificateur extends ChangeNotifier {
 
   Future<void> relancerSites() => _cycle(avecLonaci: false);
 
-  // Appelé à chaque site lu : rien à écrire dans la grille.
-  // La zone 5 se met à jour toute seule (SuiviSites notifie).
+  // Appelé à chaque site lu : une période de démarrage tardif s'écrit dès qu'un site est complet
   void _surSiteLu() {
     if (_arrete) return;
+    _ecrireTardives();
     _prevenir();
   }
 
@@ -175,6 +179,7 @@ class Planificateur extends ChangeNotifier {
   Future<void> _lireSitesVigueur() async {
     final InfosJour? i = infos;
     if (i == null || (i.course1 == null && i.course2 == null)) return;
+    _marquerTardives(i);
     _etape(2, EtatEtape.enCours, 'Lecture des sites…');
     _prevenir();
     await suivi.lancer(i);
@@ -198,6 +203,7 @@ class Planificateur extends ChangeNotifier {
       _lignes.clear();
       _figees.clear();
       _passages.clear();
+      _tardives.clear();
       _refSynthese = '';
     }
     try {
@@ -210,18 +216,55 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
-  // Vide les lignes et les passages si la course en vigueur a changé
+  // Vide les lignes, les passages et les périodes tardives si la course en vigueur a changé
   void _verifierCourse(InfoCourse c) {
     if (_refSynthese != c.reference) {
       _lignes.clear();
       _figees.clear();
       _passages.clear();
+      _tardives.clear();
       _refSynthese = c.reference;
     }
   }
 
-  // Programme la prochaine action : un passage (si la période n'a pas encore
-  // eu de passage) ou l'écriture des périodes dues (après un passage)
+  // Marque comme tardives les périodes déjà passées avant leur premier passage
+  void _marquerTardives(InfosJour i) {
+    final int n = numeroCourseVigueur(i);
+    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
+    if (c == null || c.terminee) return;
+    _verifierCourse(c);
+    final DateTime maintenant = DateTime.now();
+    final DateTime? d = CalendrierLectures.depart(c, maintenant);
+    if (d == null) return;
+    for (final MapEntry<String, Duration> p in _periodes.entries) {
+      if (_figees.contains(p.key) || _passages.contains(p.key)) continue;
+      if (!maintenant.isBefore(d.subtract(p.value))) {
+        _tardives.add(p.key);
+      }
+    }
+  }
+
+  // Écrit les périodes tardives dès qu'il y a au moins un site complet
+  void _ecrireTardives() {
+    final InfosJour? i = infos;
+    if (i == null) return;
+    final int n = numeroCourseVigueur(i);
+    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
+    if (c == null || c.terminee) return;
+    _verifierCourse(c);
+    final DateTime maintenant = DateTime.now();
+    final DateTime? d = CalendrierLectures.depart(c, maintenant);
+    if (d == null) return;
+    if (suivi.complets(n) < 1) return;
+    for (final MapEntry<String, Duration> p in _periodes.entries) {
+      if (_figees.contains(p.key) || !_tardives.contains(p.key)) continue;
+      if (maintenant.isBefore(d.subtract(p.value))) continue;
+      _ecrire(p.key, n, c);
+    }
+  }
+
+  // Programme la prochaine action : un passage (avant une période, ou à nouveau
+  // si une période est passée sans résultat) ou la fin de passage à l'heure de la période
   void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfosJour? i = infos;
@@ -245,11 +288,13 @@ class Planificateur extends ChangeNotifier {
       if (!_passages.contains(p.key)) {
         evenement = lancement.isAfter(maintenant) ? lancement : maintenant;
         passage = true;
-      } else {
-        evenement = periode.isAfter(maintenant)
-            ? periode
-            : maintenant.add(const Duration(minutes: 2));
+      } else if (periode.isAfter(maintenant)) {
+        evenement = periode;
         passage = false;
+      } else {
+        // Période passée sans résultat : nouveau passage dans 2 minutes
+        evenement = maintenant.add(const Duration(minutes: 2));
+        passage = true;
       }
       if (quand == null || evenement.isBefore(quand)) {
         quand = evenement;
@@ -311,19 +356,24 @@ class Planificateur extends ChangeNotifier {
       if (_figees.contains(p.key)) continue;
       if (!_passages.contains(p.key)) continue;
       if (maintenant.isBefore(d.subtract(p.value))) continue;
-      if (suivi.complets(n) < 2) {
-        _etape(3, EtatEtape.echec,
-            'Synthèse impossible : moins de 2 sites complets');
+      if (suivi.complets(n) < 1) {
+        _etape(3, EtatEtape.echec, 'Synthèse impossible : aucun site complet');
         break;
       }
-      final List<int> cl = _classement(n);
-      _lignes[p.key] = p.key == 'H1' ? _bases(cl) : _sixChevaux(cl);
-      _figees.add(p.key);
-      _etape(3, EtatEtape.terminee,
-          'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
+      _ecrire(p.key, n, c);
     }
 
     _majDMVigueur();
+  }
+
+  // Écrit une ligne de période une seule fois, puis la fige
+  void _ecrire(String cle, int n, InfoCourse c) {
+    final List<int> cl = _classement(n);
+    if (cl.isEmpty) return;
+    _lignes[cle] = cle == 'H1' ? _bases(cl) : _sixChevaux(cl);
+    _figees.add(cle);
+    _etape(3, EtatEtape.terminee,
+        'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
   }
 
   // Numéros exclus pour la course n : non-partants et disqualifiés annoncés
@@ -357,7 +407,7 @@ class Planificateur extends ChangeNotifier {
       ];
 
   // DM : bases 3, 2, 1 dès 45 minutes avant le départ.
-  // Appelée uniquement en fin de passage complet et par les lectures programmées.
+  // Appelée en fin de passage et par les lectures programmées.
   void _majDMVigueur() {
     final InfosJour? i = infos;
     if (i == null) return;
@@ -368,7 +418,7 @@ class Planificateur extends ChangeNotifier {
     final DateTime maintenant = DateTime.now();
     final DateTime? d = CalendrierLectures.depart(c, maintenant);
     if (d == null) return;
-    if (suivi.complets(n) < 2) return;
+    if (suivi.complets(n) < 1) return;
     if (maintenant.isBefore(d.subtract(const Duration(minutes: 45)))) return;
     _lignes['DM'] = _bases(_classement(n));
   }
