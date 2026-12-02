@@ -15,8 +15,10 @@ enum EtatDM { repos, travail, changement }
 //    10 minutes avant son heure (ou tout de suite si l'heure est passée) ;
 // 2. à la fin d'un passage, toute période dont l'heure est passée et non figée
 //    est écrite avec les sites complets du moment, puis figée ;
-// 3. dernière minute (DM) : une synthèse à 45, 30 et 15 minutes du départ.
-//    Chacune commence par un passage complet, lancé 10 minutes avant ;
+// 3. dernière minute (DM) : une proposition à 45, 30 et 15 minutes du départ.
+//    Chacune est écrite à son heure exacte, après un passage complet lancé
+//    10 minutes avant. Si l'application est ouverte après un moment, ce moment
+//    est ignoré (aucune proposition en retard) ;
 // 4. après l'arrivée de la course 1, la course 2 prend le relais.
 class Planificateur extends ChangeNotifier {
   Planificateur(this.lecteur, this.suivi) {
@@ -33,7 +35,8 @@ class Planificateur extends ChangeNotifier {
 
   final Map<String, List<List<int>>> _lignes = {};
   final Set<String> _figees = {};
-  final Set<String> _dmFaites = {};
+  // Moments de dernière minute déjà traités pour la course en vigueur
+  final Set<int> _dmTraitees = {};
   String _refSynthese = '';
 
   bool _dmTravail = false;
@@ -240,7 +243,7 @@ class Planificateur extends ChangeNotifier {
   void _reinitialiser() {
     _lignes.clear();
     _figees.clear();
-    _dmFaites.clear();
+    _dmTraitees.clear();
     _dmChangementJusquA = null;
   }
 
@@ -367,9 +370,9 @@ class Planificateur extends ChangeNotifier {
         cl.skip(3).take(3).toList(),
       ];
 
-  // Dernière minute : programme la prochaine des synthèses (45, 30, 15 minutes).
-  // Le passage commence 10 minutes avant ; si l'application est ouverte plus tard,
-  // le passage démarre tout de suite.
+  // Dernière minute : programme le prochain moment (45, 30 ou 15 minutes avant le départ).
+  // Le passage commence 10 minutes avant ; le moment lui-même est écrit à son heure exacte.
+  // Un moment déjà passé à l'ouverture est ignoré.
   void _programmerDM() {
     _minuteurDM?.cancel();
     final InfosJour? i = infos;
@@ -383,28 +386,33 @@ class Planificateur extends ChangeNotifier {
     final DateTime? d = CalendrierLectures.depart(c, maintenant);
     if (d == null) return;
 
-    DateTime? quand;
-    int? minutes;
+    // Moments encore à venir, du plus proche au plus lointain dans le temps
+    final List<int> aVenir = _minutesDM
+        .where((m) => !_dmTraitees.contains(m))
+        .where((m) => d.subtract(Duration(minutes: m)).isAfter(maintenant))
+        .toList()
+      ..sort((a, b) => b.compareTo(a));
+    // Les moments passés sans être traités sont marqués faits : pas de rattrapage
     for (final int m in _minutesDM) {
-      if (_dmFaites.contains('${c.reference}|$m')) continue;
-      final DateTime t = d.subtract(Duration(minutes: m));
-      // Moment déjà passé : on ne le rattrape pas
-      if (!maintenant.isBefore(t)) continue;
-      final DateTime lancement = t.subtract(const Duration(minutes: 10));
-      final DateTime debut =
-          lancement.isAfter(maintenant) ? lancement : maintenant;
-      if (quand == null || debut.isBefore(quand)) {
-        quand = debut;
-        minutes = m;
+      if (!_dmTraitees.contains(m) &&
+          !d.subtract(Duration(minutes: m)).isAfter(maintenant)) {
+        _dmTraitees.add(m);
       }
     }
-    if (quand == null || minutes == null) return;
+    if (aVenir.isEmpty) return;
 
-    final int mFinal = minutes;
-    _minuteurDM = Timer(quand.difference(maintenant), () => _passageDM(mFinal));
+    final int m = aVenir.first;
+    final DateTime moment = d.subtract(Duration(minutes: m));
+    final DateTime lancement = moment.subtract(const Duration(minutes: 10));
+    final DateTime debut =
+        lancement.isAfter(maintenant) ? lancement : maintenant;
+
+    _minuteurDM = Timer(debut.difference(maintenant), () async {
+      await _passageDM(m);
+    });
   }
 
-  // Passage complet puis synthèse de la dernière minute
+  // Passage complet, puis écriture de la dernière minute à l'heure du moment
   Future<void> _passageDM(int m) async {
     if (_arrete) return;
     if (enCours) {
@@ -412,12 +420,10 @@ class Planificateur extends ChangeNotifier {
       return;
     }
     final InfosJour? i = infos;
-    final int n = i == null ? 1 : numeroCourseVigueur(i);
-    final InfoCourse? c = i == null ? null : (n == 1 ? i.course1 : i.course2);
-    if (c == null || c.terminee) {
-      _programmerDM();
-      return;
-    }
+    if (i == null) return;
+    final int n = numeroCourseVigueur(i);
+    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
+    if (c == null || c.terminee) return;
 
     enCours = true;
     _dmTravail = true;
@@ -425,8 +431,20 @@ class Planificateur extends ChangeNotifier {
 
     await _passageSites();
 
-    _dmFaites.add('${c.reference}|$m');
-    _majDM(n);
+    // Attend l'heure exacte du moment avant d'écrire la proposition
+    final DateTime? d = CalendrierLectures.depart(c, DateTime.now());
+    if (d != null) {
+      final DateTime moment = d.subtract(Duration(minutes: m));
+      final Duration attente = moment.difference(DateTime.now());
+      if (!attente.isNegative) {
+        await Future<void>.delayed(attente);
+      }
+    }
+
+    if (!_arrete) {
+      _dmTraitees.add(m);
+      _majDM(n);
+    }
 
     _dmTravail = false;
     enCours = false;
@@ -434,7 +452,7 @@ class Planificateur extends ChangeNotifier {
     _programmerDM();
   }
 
-  // Met à jour la ligne DM ; signale un changement pendant 10 secondes
+  // Écrit la ligne DM ; signale un changement pendant 10 secondes
   void _majDM(int n) {
     if (suivi.complets(n) < 1) return;
     final List<List<int>> nouvelle = _bases(_classement(n));
