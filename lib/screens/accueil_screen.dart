@@ -14,6 +14,7 @@ import '../services/lecteur_tirage_gagnant.dart';
 import '../services/lecteur_turfbzh.dart';
 import '../services/planificateur.dart';
 import '../services/points_sites.dart';
+import '../services/service_premier_plan.dart';
 import '../services/stockage_sites.dart';
 import '../services/suivi_sites.dart';
 import '../theme/app_theme.dart';
@@ -89,6 +90,8 @@ class _AccueilScreenState extends State<AccueilScreen>
   void initState() {
     super.initState();
     PointsSites.instance.charger();
+    ServicePremierPlan.initialiser();
+    ServicePremierPlan.demanderPermissions();
     _sites = List.of(sitesParDefaut);
     _rotation = AnimationController(
       vsync: this,
@@ -219,7 +222,10 @@ class _AccueilScreenState extends State<AccueilScreen>
         ],
       ),
     );
-    if (quitter == true) SystemNavigator.pop();
+    if (quitter == true) {
+      await ServicePremierPlan.arreter();
+      SystemNavigator.pop();
+    }
   }
 
   String _ligneResultat(InfoCourse c) {
@@ -850,17 +856,21 @@ Widget _ligne({
                                   fontSize: 8)),
                         ],
                       )
-                    : const Column(
+                    : Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text('DERNIÈRE',
                               style: TextStyle(
-                                  color: AppColors.texte,
+                                  color: _plan.dmEnMiseAJour
+                                      ? const Color(0xFF43A047)
+                                      : AppColors.texteSecondaire,
                                   fontSize: 9,
                                   fontWeight: FontWeight.bold)),
                           Text('MINUTE',
                               style: TextStyle(
-                                  color: AppColors.texte,
+                                  color: _plan.dmEnMiseAJour
+                                      ? const Color(0xFF43A047)
+                                      : AppColors.texteSecondaire,
                                   fontSize: 9,
                                   fontWeight: FontWeight.bold)),
                         ],
