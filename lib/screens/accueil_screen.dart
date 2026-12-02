@@ -41,7 +41,7 @@ List<LecteurPronostic> _tousLesLecteurs() {
 }
 
 // Fenêtres de chaque bouton, en minutes avant le départ de la course en vigueur.
-// Pendant sa fenêtre, le bouton affiche le temps restant ; sinon il affiche son nom.
+// Pendant sa fenêtre, le bouton affiche le compte à rebours ; sinon il affiche son nom.
 const Map<String, List<int>> _fenetres = {
   'H4': [240, 180],
   'H3': [180, 120],
@@ -58,7 +58,7 @@ DateTime? _departVigueur(InfosJour? i) {
   return CalendrierLectures.depart(c, DateTime.now());
 }
 
-// Temps restant de la fenêtre de la période, ou null si la période n'est pas active
+// Nombre de minutes restantes de la fenêtre de la période, ou null si elle n'est pas active
 String? _compteARebours(String cle, DateTime? depart, DateTime maintenant) {
   if (depart == null) return null;
   final List<int> f = _fenetres[cle]!;
@@ -66,7 +66,7 @@ String? _compteARebours(String cle, DateTime? depart, DateTime maintenant) {
   final DateTime fin = depart.subtract(Duration(minutes: f[1]));
   if (maintenant.isBefore(debut) || !maintenant.isBefore(fin)) return null;
   final int restes = (fin.difference(maintenant).inSeconds / 60).ceil();
-  return '$restes min';
+  return '$restes';
 }
 
 class AccueilScreen extends StatefulWidget {
@@ -546,7 +546,7 @@ class _AccueilScreenState extends State<AccueilScreen>
   }
 
   // Zone 5 : ligne 1 = synthèse provisoire (ou « Sites complets ») et compteur à droite ;
-  // ligne 2 = compte à rebours et progression
+  // ligne 2 = progression
   Widget _vueSites() {
     final int n = _plan.numeroVigueur;
     final String? provisoire = _suivi.syntheseProvisoire(n);
@@ -811,7 +811,7 @@ Widget _ligne({
                           Text(compteur,
                               style: const TextStyle(
                                   color: AppColors.texte,
-                                  fontSize: 11,
+                                  fontSize: 18,
                                   fontWeight: FontWeight.bold)),
                         ],
                       )
@@ -904,7 +904,7 @@ Widget _groupe(
   );
 }
 
-// Bouton rond : affiche le nom de la période, ou son compte à rebours (texte plus petit)
+// Bouton rond : nom de la période, ou compte à rebours (chiffre seul, grand)
 Widget _boutonRond(String texte, {bool compteur = false}) {
   return Container(
     width: 48,
@@ -920,7 +920,7 @@ Widget _boutonRond(String texte, {bool compteur = false}) {
       style: TextStyle(
           color: AppColors.texte,
           fontWeight: FontWeight.bold,
-          fontSize: compteur ? 11 : 16),
+          fontSize: compteur ? 22 : 16),
     ),
   );
 }
