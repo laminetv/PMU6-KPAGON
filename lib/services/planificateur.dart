@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'calendrier_lectures.dart';
 import 'lecteur_site.dart';
+import 'service_premier_plan.dart';
 import 'suivi_sites.dart';
 
 enum EtatEtape { attente, enCours, terminee, echec }
@@ -17,6 +18,7 @@ enum EtatEtape { attente, enCours, terminee, echec }
 //    chaque lecture programmée (toutes les 10 minutes), jusqu'au départ ;
 // 5. après l'arrivée de la course 1, la course 2 prend le relais ;
 // 6. après l'arrivée, la LONACI toutes les 30 secondes.
+// Le service de premier plan garde l'application active en arrière-plan.
 class Planificateur extends ChangeNotifier {
   Planificateur(this.lecteur, this.suivi) {
     suivi.surLecture = _surSiteLu;
@@ -37,6 +39,10 @@ class Planificateur extends ChangeNotifier {
   // Périodes déjà passées au moment de leur premier passage (démarrage tardif)
   final Set<String> _tardives = {};
   String _refSynthese = '';
+
+  // Vrai pendant qu'un passage recalcule la dernière minute (DM).
+  // L'écran s'en sert pour colorer le mot « DERNIÈRE MINUTE ».
+  bool dmEnMiseAJour = false;
 
   // 1 LONACI, 2 Sites, 3 Synthèse, 4 Dernière minute
   final Map<int, EtatEtape> _etapes = {
@@ -111,6 +117,7 @@ class Planificateur extends ChangeNotifier {
   }
 
   void demarrer() {
+    ServicePremierPlan.demarrer();
     _cycle();
   }
 
@@ -408,6 +415,7 @@ class Planificateur extends ChangeNotifier {
 
   // DM : bases 3, 2, 1 dès 45 minutes avant le départ.
   // Appelée en fin de passage et par les lectures programmées.
+  // Marque aussi « DM en mise à jour » pendant le recalcul.
   void _majDMVigueur() {
     final InfosJour? i = infos;
     if (i == null) return;
@@ -420,7 +428,9 @@ class Planificateur extends ChangeNotifier {
     if (d == null) return;
     if (suivi.complets(n) < 1) return;
     if (maintenant.isBefore(d.subtract(const Duration(minutes: 45)))) return;
+    dmEnMiseAJour = true;
     _lignes['DM'] = _bases(_classement(n));
+    dmEnMiseAJour = false;
   }
 
   DateTime _suivante(bool lonaciOk) {
