@@ -3,6 +3,7 @@ import '../models/affichage_site.dart';
 import '../models/site.dart';
 import 'lecteur_pronostic.dart';
 import 'lecteur_site.dart';
+import 'points_sites.dart';
 
 const int nombreNumeros = 6;
 
@@ -175,6 +176,8 @@ class SuiviSites extends ChangeNotifier {
         resultats.add(r);
         if (r.numeros.length >= nombreNumeros) {
           e.c1 = r.numeros;
+          PointsSites.instance
+              .enregistrerProno(c1.reference, l.nomSite, r.numeros);
         } else {
           complet = false;
         }
@@ -184,6 +187,8 @@ class SuiviSites extends ChangeNotifier {
         resultats.add(r);
         if (r.numeros.length >= nombreNumeros) {
           e.c2 = r.numeros;
+          PointsSites.instance
+              .enregistrerProno(c2.reference, l.nomSite, r.numeros);
         } else {
           complet = false;
         }
