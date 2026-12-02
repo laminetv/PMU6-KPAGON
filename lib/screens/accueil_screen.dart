@@ -13,6 +13,7 @@ import '../services/lecteur_site.dart';
 import '../services/lecteur_tirage_gagnant.dart';
 import '../services/lecteur_turfbzh.dart';
 import '../services/planificateur.dart';
+import '../services/points_sites.dart';
 import '../services/stockage_sites.dart';
 import '../services/suivi_sites.dart';
 import '../theme/app_theme.dart';
@@ -87,6 +88,7 @@ class _AccueilScreenState extends State<AccueilScreen>
   @override
   void initState() {
     super.initState();
+    PointsSites.instance.charger();
     _sites = List.of(sitesParDefaut);
     _rotation = AnimationController(
       vsync: this,
@@ -117,6 +119,10 @@ class _AccueilScreenState extends State<AccueilScreen>
   }
 
   void _surPlan() {
+    // Dès qu'une arrivée est connue, les points des sites sont comptés
+    final InfosJour? i = _plan.infos;
+    if (i != null) PointsSites.instance.compterArrivees(i);
+
     if (_plan.actualise) {
       if (!_rotation.isAnimating) _rotation.repeat();
     } else {
@@ -247,6 +253,8 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
+  // Zone 2 et zone 3 : mêmes tailles. Le nom peut prendre deux lignes.
+  // Une fois la course terminée, l'arrivée remplace les détails.
   Widget _texteCourse(int numero) {
     final InfoCourse? c =
         numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
@@ -310,58 +318,67 @@ class _AccueilScreenState extends State<AccueilScreen>
         ),
         const SizedBox(width: 10),
         Expanded(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${c.hippodrome}  ·  ${c.heure}',
-                  maxLines: 1,
-                  style: const TextStyle(
-                    color: AppColors.texteSecondaire,
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    height: 1.1,
-                  ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${c.hippodrome}  ·  ${c.heure}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.texteSecondaire,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  height: 1.0,
                 ),
+              ),
+              Text(
+                c.nom,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.texte,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  height: 1.0,
+                ),
+              ),
+              if (c.terminee)
                 Text(
-                  c.nom,
+                  'Arrivée : ${c.arrivee.join(' - ')}',
                   maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.texte,
-                    fontSize: 18,
+                    fontSize: 17,
                     fontWeight: FontWeight.bold,
-                    height: 1.15,
+                    height: 1.0,
+                  ),
+                )
+              else if (aDetail)
+                Text(
+                  '${c.discipline} · ${c.distance} · ${c.partants} partants',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.texte,
+                    fontSize: 14,
+                    height: 1.0,
                   ),
                 ),
-                if (aDetail)
-                  Text(
-                    '${c.discipline} · ${c.distance} · ${c.partants} partants',
-                    maxLines: 1,
-                    style: const TextStyle(
-                      color: AppColors.texte,
-                      fontSize: 14,
-                      height: 1.15,
-                    ),
-                  ),
+              if (!c.terminee)
                 Text(
                   _ligneResultat(c),
                   maxLines: 1,
-                  style: TextStyle(
-                    color: c.terminee
-                        ? AppColors.texte
-                        : AppColors.texteSecondaire,
-                    fontSize: c.terminee ? 17 : 11,
-                    fontWeight:
-                        c.terminee ? FontWeight.bold : FontWeight.normal,
-                    height: 1.15,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.texteSecondaire,
+                    fontSize: 11,
+                    height: 1.0,
                   ),
                 ),
-              ],
-            ),
+            ],
           ),
         ),
       ],
@@ -390,7 +407,8 @@ class _AccueilScreenState extends State<AccueilScreen>
           child: Scaffold(
             backgroundColor: AppColors.fond,
             body: ListenableBuilder(
-              listenable: Listenable.merge([_plan, _suivi]),
+              listenable:
+                  Listenable.merge([_plan, _suivi, PointsSites.instance]),
               builder: (context, _) {
                 return Container(
                   color: AppColors.fond,
@@ -582,6 +600,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                 onAjouter: () => _ajouterSite(Categorie.cotes),
                 onEditer: _editerSite,
                 affichageDe: _suivi.affichage,
+                chiffreDe: (s) => PointsSites.instance.points(s.nom),
               ),
               SectionCategorie(
                 titre: 'MUSIQUE ET STATISTIQUES',
@@ -589,6 +608,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                 onAjouter: () => _ajouterSite(Categorie.musique),
                 onEditer: _editerSite,
                 affichageDe: _suivi.affichage,
+                chiffreDe: (s) => PointsSites.instance.points(s.nom),
               ),
               SectionCategorie(
                 titre: 'SYNTHÈSE DE LA PRESSE',
@@ -596,6 +616,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                 onAjouter: () => _ajouterSite(Categorie.presse),
                 onEditer: _editerSite,
                 affichageDe: _suivi.affichage,
+                chiffreDe: (s) => PointsSites.instance.points(s.nom),
               ),
               SectionCategorie(
                 titre: 'STATS JOCKEYS / ENTRAÎNEURS & ARRIVÉES EN DIRECT',
@@ -603,6 +624,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                 onAjouter: () => _ajouterSite(Categorie.jockeys),
                 onEditer: _editerSite,
                 affichageDe: _suivi.affichage,
+                chiffreDe: (s) => PointsSites.instance.points(s.nom),
               ),
             ],
           ),
