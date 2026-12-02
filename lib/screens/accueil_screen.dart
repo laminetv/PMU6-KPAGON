@@ -197,6 +197,31 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
+  // Demande confirmation avant de quitter l'application
+  Future<void> _confirmerQuitter() async {
+    final bool? quitter = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.carte,
+        content: const Text(
+          "Quitter l'application ?",
+          style: TextStyle(color: AppColors.texte),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('NON', style: TextStyle(color: AppColors.accent)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('OUI', style: TextStyle(color: AppColors.accent)),
+          ),
+        ],
+      ),
+    );
+    if (quitter == true) SystemNavigator.pop();
+  }
+
   String _ligneResultat(InfoCourse c) {
     if (c.terminee) return 'Arrivée : ${c.arrivee.join(' - ')}';
     final DateTime? depart = CalendrierLectures.depart(c, DateTime.now());
@@ -388,9 +413,15 @@ class _AccueilScreenState extends State<AccueilScreen>
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: !_fenetreOuverte,
+      canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) _fermerFenetre();
+        if (didPop) return;
+        // Si la fenêtre des sites est ouverte, le retour la ferme d'abord
+        if (_fenetreOuverte) {
+          _fermerFenetre();
+          return;
+        }
+        _confirmerQuitter();
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: const SystemUiOverlayStyle(
@@ -813,6 +844,10 @@ Widget _ligne({
                                   color: AppColors.texte,
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold)),
+                          const Text('mn',
+                              style: TextStyle(
+                                  color: AppColors.texteSecondaire,
+                                  fontSize: 8)),
                         ],
                       )
                     : const Column(
@@ -904,7 +939,7 @@ Widget _groupe(
   );
 }
 
-// Bouton rond : nom de la période, ou compte à rebours (chiffre seul, grand)
+// Bouton rond : nom de la période, ou compte à rebours (chiffre grand, « mn » en petit)
 Widget _boutonRond(String texte, {bool compteur = false}) {
   return Container(
     width: 48,
@@ -915,12 +950,30 @@ Widget _boutonRond(String texte, {bool compteur = false}) {
       color: const Color(0xFF333333),
       border: Border.all(color: AppColors.bordure),
     ),
-    child: Text(
-      texte,
-      style: TextStyle(
-          color: AppColors.texte,
-          fontWeight: FontWeight.bold,
-          fontSize: compteur ? 22 : 16),
-    ),
+    child: compteur
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                texte,
+                style: const TextStyle(
+                    color: AppColors.texte,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 22),
+              ),
+              const Text(
+                'mn',
+                style: TextStyle(
+                    color: AppColors.texteSecondaire, fontSize: 8),
+              ),
+            ],
+          )
+        : Text(
+            texte,
+            style: const TextStyle(
+                color: AppColors.texte,
+                fontWeight: FontWeight.bold,
+                fontSize: 16),
+          ),
   );
 }
