@@ -41,8 +41,7 @@ List<LecteurPronostic> _tousLesLecteurs() {
   ];
 }
 
-// Fenêtres de chaque bouton, en minutes avant le départ de la course en vigueur.
-// Pendant sa fenêtre, le bouton affiche le compte à rebours ; sinon il affiche son nom.
+// Fenêtre d'affichage de chaque bouton, en minutes avant le départ de la course en vigueur
 const Map<String, List<int>> _fenetres = {
   'H4': [240, 180],
   'H3': [180, 120],
@@ -50,6 +49,37 @@ const Map<String, List<int>> _fenetres = {
   'H1': [60, 45],
   'DM': [45, 0],
 };
+
+// Durée du compte à rebours de chaque bouton, en minutes, à partir de son début
+const Map<String, int> _duree = {
+  'H4': 60,
+  'H3': 60,
+  'H2': 60,
+  'H1': 60,
+  'DM': 45,
+};
+
+class _Compte {
+  const _Compte(this.minutes, this.secondes);
+
+  final int minutes;
+  final int secondes;
+
+  String get secondesTexte => secondes.toString().padLeft(2, '0');
+}
+
+// Compte à rebours d'un bouton : minutes et secondes restantes, ou null si inactif
+_Compte? _compte(String cle, DateTime? depart, DateTime maintenant) {
+  if (depart == null) return null;
+  final List<int> f = _fenetres[cle]!;
+  final DateTime debut = depart.subtract(Duration(minutes: f[0]));
+  final DateTime fin = depart.subtract(Duration(minutes: f[1]));
+  if (maintenant.isBefore(debut) || !maintenant.isBefore(fin)) return null;
+  final DateTime finCycle = debut.add(Duration(minutes: _duree[cle]!));
+  Duration reste = finCycle.difference(maintenant);
+  if (reste.isNegative) reste = Duration.zero;
+  return _Compte(reste.inMinutes, reste.inSeconds % 60);
+}
 
 // Heure de départ de la course en vigueur, selon la LONACI
 DateTime? _departVigueur(InfosJour? i) {
@@ -59,15 +89,15 @@ DateTime? _departVigueur(InfosJour? i) {
   return CalendrierLectures.depart(c, DateTime.now());
 }
 
-// Nombre de minutes restantes de la fenêtre de la période, ou null si elle n'est pas active
-String? _compteARebours(String cle, DateTime? depart, DateTime maintenant) {
-  if (depart == null) return null;
-  final List<int> f = _fenetres[cle]!;
-  final DateTime debut = depart.subtract(Duration(minutes: f[0]));
-  final DateTime fin = depart.subtract(Duration(minutes: f[1]));
-  if (maintenant.isBefore(debut) || !maintenant.isBefore(fin)) return null;
-  final int restes = (fin.difference(maintenant).inSeconds / 60).ceil();
-  return '$restes';
+Color _couleurDM(EtatDM e) {
+  switch (e) {
+    case EtatDM.travail:
+      return const Color(0xFF43A047);
+    case EtatDM.changement:
+      return const Color(0xFF1E88E5);
+    case EtatDM.repos:
+      return AppColors.texteSecondaire;
+  }
 }
 
 class AccueilScreen extends StatefulWidget {
@@ -100,8 +130,8 @@ class _AccueilScreenState extends State<AccueilScreen>
     _suivi = SuiviSites(_tousLesLecteurs(), _adresseDe);
     _plan = Planificateur(LecteurLonacionline(), _suivi);
     _plan.addListener(_surPlan);
-    // Rafraîchit les compteurs des boutons toutes les 30 secondes
-    _horloge = Timer.periodic(const Duration(seconds: 30), (_) {
+    // Rafraîchit les comptes à rebours chaque seconde
+    _horloge = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
     StockageSites.charger().then((s) {
@@ -701,18 +731,17 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [1, 2, 3],
                     base: true,
                     bouton: null,
-                    compteur: _compteARebours('DM', depart, maintenant),
+                    compte: _compte('DM', depart, maintenant),
                     contenu: _plan.ligne('DM'),
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: true,
-                    // Le mot passe en vert pendant que l'application travaille
-                    actif: _plan.enCours),
+                    etatDM: _plan.etatDM),
                 _ligne(
                     groupes: const [1, 2, 3],
                     base: true,
                     bouton: 'H1',
-                    compteur: _compteARebours('H1', depart, maintenant),
+                    compte: _compte('H1', depart, maintenant),
                     contenu: _plan.ligne('H1'),
                     largeur: largeur,
                     hauteur: hauteur,
@@ -721,7 +750,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [3, 3],
                     base: false,
                     bouton: 'H2',
-                    compteur: _compteARebours('H2', depart, maintenant),
+                    compte: _compte('H2', depart, maintenant),
                     contenu: _plan.ligne('H2'),
                     largeur: largeur,
                     hauteur: hauteur,
@@ -730,7 +759,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [3, 3],
                     base: false,
                     bouton: 'H3',
-                    compteur: _compteARebours('H3', depart, maintenant),
+                    compte: _compte('H3', depart, maintenant),
                     contenu: _plan.ligne('H3'),
                     largeur: largeur,
                     hauteur: hauteur,
@@ -739,7 +768,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [3, 3],
                     base: false,
                     bouton: 'H4',
-                    compteur: _compteARebours('H4', depart, maintenant),
+                    compte: _compte('H4', depart, maintenant),
                     contenu: _plan.ligne('H4'),
                     largeur: largeur,
                     hauteur: hauteur,
@@ -787,15 +816,14 @@ Widget _ligne({
   required List<int> groupes,
   required bool base,
   String? bouton,
-  String? compteur,
+  _Compte? compte,
   required List<List<int>> contenu,
   required double largeur,
   required double hauteur,
   required bool trait,
-  bool actif = false,
+  EtatDM etatDM = EtatDM.repos,
 }) {
-  final Color couleurLibelle =
-      actif ? const Color(0xFF43A047) : AppColors.texteSecondaire;
+  final Color couleur = _couleurDM(etatDM);
 
   return Container(
     padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
@@ -841,25 +869,28 @@ Widget _ligne({
           width: 56,
           child: Center(
             child: bouton != null
-                ? _boutonRond(compteur ?? bouton, compteur: compteur != null)
-                : compteur != null
+                ? _boutonRond(bouton, compte: compte, largeur: largeur)
+                : compte != null
                     ? Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text('DÉPART',
+                          Text('DÉPART',
                               style: TextStyle(
-                                  color: AppColors.texte,
+                                  color: couleur,
                                   fontSize: 9,
                                   fontWeight: FontWeight.bold)),
-                          Text(compteur,
+                          Text('${compte.minutes}',
                               style: const TextStyle(
                                   color: AppColors.texte,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold)),
-                          const Text('mn',
-                              style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.0)),
+                          Text(compte.secondesTexte,
+                              style: const TextStyle(
                                   color: AppColors.texteSecondaire,
-                                  fontSize: 8)),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.0)),
                         ],
                       )
                     : Column(
@@ -867,12 +898,12 @@ Widget _ligne({
                         children: [
                           Text('DERNIÈRE',
                               style: TextStyle(
-                                  color: couleurLibelle,
+                                  color: couleur,
                                   fontSize: 9,
                                   fontWeight: FontWeight.bold)),
                           Text('MINUTE',
                               style: TextStyle(
-                                  color: couleurLibelle,
+                                  color: couleur,
                                   fontSize: 9,
                                   fontWeight: FontWeight.bold)),
                         ],
@@ -951,8 +982,11 @@ Widget _groupe(
   );
 }
 
-// Bouton rond : nom de la période, ou compte à rebours (chiffre grand, « mn » en petit)
-Widget _boutonRond(String texte, {bool compteur = false}) {
+// Bouton rond : nom de la période, ou compte à rebours (minutes en haut, secondes en bas).
+// Les chiffres du compte à rebours ont la même taille que ceux des ovales.
+Widget _boutonRond(String texte,
+    {_Compte? compte, required double largeur}) {
+  final double taille = (largeur * 0.38).clamp(11.0, 18.0);
   return Container(
     width: 48,
     height: 48,
@@ -962,30 +996,34 @@ Widget _boutonRond(String texte, {bool compteur = false}) {
       color: const Color(0xFF333333),
       border: Border.all(color: AppColors.bordure),
     ),
-    child: compteur
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                texte,
-                style: const TextStyle(
-                    color: AppColors.texte,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 22),
-              ),
-              const Text(
-                'mn',
-                style: TextStyle(
-                    color: AppColors.texteSecondaire, fontSize: 8),
-              ),
-            ],
-          )
-        : Text(
+    child: compte == null
+        ? Text(
             texte,
             style: const TextStyle(
                 color: AppColors.texte,
                 fontWeight: FontWeight.bold,
                 fontSize: 16),
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${compte.minutes}',
+                style: TextStyle(
+                    color: AppColors.texte,
+                    fontWeight: FontWeight.bold,
+                    fontSize: taille,
+                    height: 1.0),
+              ),
+              Text(
+                compte.secondesTexte,
+                style: TextStyle(
+                    color: AppColors.texteSecondaire,
+                    fontWeight: FontWeight.bold,
+                    fontSize: taille - 2,
+                    height: 1.0),
+              ),
+            ],
           ),
   );
 }
