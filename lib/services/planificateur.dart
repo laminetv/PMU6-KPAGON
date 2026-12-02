@@ -7,15 +7,14 @@ import 'suivi_sites.dart';
 enum EtatEtape { attente, enCours, terminee, echec }
 
 // Lectures :
-// 1. à chaque période (H4, H3, H2, H1, puis toutes les 10 minutes à partir
-//    de 45 minutes avant le départ), la LONACI puis les sites ;
-// 2. après l'arrivée de la course 1, la course 2 prend le relais tout de suite ;
-// 3. après l'arrivée, la LONACI toutes les 30 secondes ;
-// 4. relance des sites seuls, à la demande.
-// Grille :
-// - H4, H3, H2, H1 : dès qu'une période est due et qu'il y a 2 sites complets,
-//   la ligne est écrite avec les sites du moment, puis figée ;
-// - DM : recalculée à chaque site lu, jusqu'au départ.
+// 1. chaque période (H4, H3, H2, H1) : un passage des sites démarre 10 minutes
+//    avant son heure (ou tout de suite si l'heure est déjà passée) ;
+// 2. à la fin d'un passage complet (3 tours), les périodes dont l'heure est passée
+//    sont écrites une seule fois, puis figées ;
+// 3. DM (dernière minute) : recalculée à la fin de chaque passage complet et à
+//    chaque lecture programmée (toutes les 10 minutes), jusqu'au départ ;
+// 4. après l'arrivée de la course 1, la course 2 prend le relais ;
+// 5. après l'arrivée, la LONACI toutes les 30 secondes.
 class Planificateur extends ChangeNotifier {
   Planificateur(this.lecteur, this.suivi) {
     suivi.surLecture = _surSiteLu;
@@ -31,6 +30,8 @@ class Planificateur extends ChangeNotifier {
 
   final Map<String, List<List<int>>> _lignes = {};
   final Set<String> _figees = {};
+  // Périodes dont le passage des sites a déjà été lancé pour cette course
+  final Set<String> _passages = {};
   String _refSynthese = '';
 
   // 1 LONACI, 2 Sites, 3 Synthèse, 4 Dernière minute
@@ -50,8 +51,17 @@ class Planificateur extends ChangeNotifier {
   Timer? _minuteurLectures;
   Timer? _minuteurResultat;
   Timer? _minuteurDepart;
+  Timer? _minuteurPeriode;
   bool _arrete = false;
   String _jour = '';
+
+  // Heure de chaque période avant le départ
+  static const Map<String, Duration> _periodes = {
+    'H4': Duration(hours: 4),
+    'H3': Duration(hours: 3),
+    'H2': Duration(hours: 2),
+    'H1': Duration(hours: 1),
+  };
 
   List<List<int>> ligne(String cle) => _lignes[cle] ?? const [];
 
@@ -104,10 +114,10 @@ class Planificateur extends ChangeNotifier {
 
   Future<void> relancerSites() => _cycle(avecLonaci: false);
 
-  // Appelé à chaque site lu : la période due est écrite dès qu'il y a 2 sites complets
+  // Appelé à chaque site lu : rien à écrire dans la grille.
+  // La zone 5 se met à jour toute seule (SuiviSites notifie).
   void _surSiteLu() {
     if (_arrete) return;
-    _majSyntheseVigueur(DateTime.now());
     _prevenir();
   }
 
@@ -158,8 +168,10 @@ class Planificateur extends ChangeNotifier {
     _prevenir();
     _programmerDepart();
     _surveillerResultat();
+    _programmerPeriodes();
   }
 
+  // Passage complet des sites pour la course en vigueur (3 tours), puis fin de passage
   Future<void> _lireSitesVigueur() async {
     final InfosJour? i = infos;
     if (i == null || (i.course1 == null && i.course2 == null)) return;
@@ -174,7 +186,7 @@ class Planificateur extends ChangeNotifier {
       complets > 0 ? EtatEtape.terminee : EtatEtape.echec,
       'Sites complets : $complets sur ${suivi.total}',
     );
-    _majSyntheseVigueur(DateTime.now());
+    _finPassage();
     _prevenir();
   }
 
@@ -185,33 +197,133 @@ class Planificateur extends ChangeNotifier {
       infos = null;
       _lignes.clear();
       _figees.clear();
+      _passages.clear();
       _refSynthese = '';
     }
     try {
       final InfosJour nouveau = await lecteur.lire();
       final InfosJour? ancien = infos;
       infos = ancien == null ? nouveau : ancien.fusionner(nouveau);
-      _majSyntheseVigueur(DateTime.now());
       return true;
     } catch (_) {
       return false;
     }
   }
 
-  static const Map<String, Duration> _periodes = {
-    'H4': Duration(hours: 4, minutes: 10),
-    'H3': Duration(hours: 3, minutes: 10),
-    'H2': Duration(hours: 2, minutes: 10),
-    'H1': Duration(hours: 1, minutes: 10),
-  };
-
-  // Vide les lignes si la course en vigueur a changé
+  // Vide les lignes et les passages si la course en vigueur a changé
   void _verifierCourse(InfoCourse c) {
     if (_refSynthese != c.reference) {
       _lignes.clear();
       _figees.clear();
+      _passages.clear();
       _refSynthese = c.reference;
     }
+  }
+
+  // Programme la prochaine action : un passage (si la période n'a pas encore
+  // eu de passage) ou l'écriture des périodes dues (après un passage)
+  void _programmerPeriodes() {
+    _minuteurPeriode?.cancel();
+    final InfosJour? i = infos;
+    if (i == null || _arrete) return;
+    final int n = numeroCourseVigueur(i);
+    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
+    if (c == null || c.terminee) return;
+    final DateTime maintenant = DateTime.now();
+    final DateTime? d = CalendrierLectures.depart(c, maintenant);
+    if (d == null) return;
+
+    DateTime? quand;
+    bool passageAFaire = false;
+    for (final MapEntry<String, Duration> p in _periodes.entries) {
+      if (_figees.contains(p.key)) continue;
+      final DateTime periode = d.subtract(p.value);
+      final DateTime lancement =
+          periode.subtract(const Duration(minutes: 10));
+      final DateTime evenement;
+      final bool passage;
+      if (!_passages.contains(p.key)) {
+        evenement = lancement.isAfter(maintenant) ? lancement : maintenant;
+        passage = true;
+      } else {
+        evenement = periode.isAfter(maintenant)
+            ? periode
+            : maintenant.add(const Duration(minutes: 2));
+        passage = false;
+      }
+      if (quand == null || evenement.isBefore(quand)) {
+        quand = evenement;
+        passageAFaire = passage;
+      }
+    }
+    if (quand == null) return;
+
+    _minuteurPeriode = Timer(quand.difference(maintenant), () async {
+      if (_arrete) return;
+      if (passageAFaire) {
+        final bool lance = await _passage();
+        if (!lance) {
+          _minuteurPeriode =
+              Timer(const Duration(minutes: 1), _programmerPeriodes);
+          return;
+        }
+      } else {
+        _finPassage();
+      }
+      _prevenir();
+      _programmerPeriodes();
+    });
+  }
+
+  // Lance un passage des sites. Renvoie false si un passage est déjà en cours.
+  Future<bool> _passage() async {
+    if (enCours) return false;
+    enCours = true;
+    _prevenir();
+    await _lireSitesVigueur();
+    enCours = false;
+    _prevenir();
+    return true;
+  }
+
+  // Fin de passage complet : marque les périodes dont le passage est dû,
+  // écrit celles dont l'heure est passée, puis met à jour la dernière minute
+  void _finPassage() {
+    final InfosJour? i = infos;
+    if (i == null) return;
+    final int n = numeroCourseVigueur(i);
+    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
+    if (c == null || c.terminee) return;
+    _verifierCourse(c);
+
+    final DateTime maintenant = DateTime.now();
+    final DateTime? d = CalendrierLectures.depart(c, maintenant);
+    if (d == null) return;
+
+    for (final MapEntry<String, Duration> p in _periodes.entries) {
+      if (_figees.contains(p.key)) continue;
+      final DateTime lancement =
+          d.subtract(p.value).subtract(const Duration(minutes: 10));
+      if (!lancement.isAfter(maintenant)) _passages.add(p.key);
+    }
+
+    for (final MapEntry<String, Duration> p in _periodes.entries) {
+      if (_figees.contains(p.key)) continue;
+      if (!_passages.contains(p.key)) continue;
+      if (maintenant.isBefore(d.subtract(p.value))) continue;
+      if (suivi.complets(n) < 2) {
+        _etape(3, EtatEtape.echec,
+            'Synthèse impossible : moins de 2 sites complets');
+        break;
+      }
+      final List<int> cl = _classement(n);
+      _lignes[p.key] = p.key == 'H1' ? _bases(cl) : _sixChevaux(cl);
+      _figees.add(p.key);
+      _etape(3, EtatEtape.terminee,
+          'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
+    }
+
+    _majDMVigueur();
   }
 
   // Numéros exclus pour la course n : non-partants et disqualifiés annoncés
@@ -244,47 +356,21 @@ class Planificateur extends ChangeNotifier {
         cl.skip(3).take(3).toList(),
       ];
 
-  // DM : bases 3, 2, 1 recalculées dès 45 minutes avant le départ
-  void _majDM(DateTime maintenant, int n, InfoCourse c) {
-    final DateTime? d = CalendrierLectures.depart(c, maintenant);
-    if (d == null) return;
-    if (suivi.complets(n) < 2) return;
-    if (maintenant.isBefore(d.subtract(const Duration(minutes: 45)))) return;
-    _lignes['DM'] = _bases(_classement(n));
-  }
-
-  // Écrit chaque période due (heure passée) dès qu'il y a 2 sites complets,
-  // puis la fige. Appelé à chaque site lu, à chaque lecture LONACI et en fin de passage.
-  void _majSyntheseVigueur(DateTime maintenant) {
+  // DM : bases 3, 2, 1 dès 45 minutes avant le départ.
+  // Appelée uniquement en fin de passage complet et par les lectures programmées.
+  void _majDMVigueur() {
     final InfosJour? i = infos;
     if (i == null) return;
     final int n = numeroCourseVigueur(i);
     final InfoCourse? c = n == 1 ? i.course1 : i.course2;
     if (c == null || c.terminee) return;
     _verifierCourse(c);
-
+    final DateTime maintenant = DateTime.now();
     final DateTime? d = CalendrierLectures.depart(c, maintenant);
     if (d == null) return;
-
-    final int complets = suivi.complets(n);
-    if (complets < 2) {
-      _etape(3, EtatEtape.echec,
-          'Synthèse impossible : moins de 2 sites complets');
-      return;
-    }
-
-    final List<int> cl = _classement(n);
-    for (final MapEntry<String, Duration> p in _periodes.entries) {
-      if (_figees.contains(p.key)) continue;
-      if (maintenant.isBefore(d.subtract(p.value))) continue;
-      _lignes[p.key] = p.key == 'H1' ? _bases(cl) : _sixChevaux(cl);
-      _figees.add(p.key);
-    }
-
-    _majDM(maintenant, n, c);
-
-    _etape(3, EtatEtape.terminee,
-        'Synthèse sur $complets sites · ${c.reference}');
+    if (suivi.complets(n) < 2) return;
+    if (maintenant.isBefore(d.subtract(const Duration(minutes: 45)))) return;
+    _lignes['DM'] = _bases(_classement(n));
   }
 
   DateTime _suivante(bool lonaciOk) {
@@ -345,6 +431,7 @@ class Planificateur extends ChangeNotifier {
     _prevenir();
     _programmerDepart();
     _surveillerResultat();
+    _programmerPeriodes();
   }
 
   void _programmerDepart() {
@@ -377,6 +464,7 @@ class Planificateur extends ChangeNotifier {
     _minuteurLectures?.cancel();
     _minuteurResultat?.cancel();
     _minuteurDepart?.cancel();
+    _minuteurPeriode?.cancel();
     super.dispose();
   }
 }
