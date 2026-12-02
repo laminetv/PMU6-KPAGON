@@ -14,8 +14,9 @@ enum EtatDM { repos, travail, changement }
 // 1. chaque période (H4, H3, H2, H1) : un passage complet des sites démarre
 //    10 minutes avant son heure (ou tout de suite si l'heure est passée) ;
 // 2. à la fin d'un passage, toute période dont l'heure est passée et non figée
-//    est écrite avec les sites complets du moment, puis figée. H4, H3, H2 et H1
-//    reçoivent les 6 numéros de la synthèse, sans bases ;
+//    est écrite avec les sites complets du moment, puis figée. H4, H3 et H2
+//    reçoivent les 6 numéros de la synthèse, sans bases. H1 reçoit 3 bases
+//    distinctes (1, 2 et 3 numéros) ;
 // 3. dernière minute (DM) : une proposition à 45, 30 et 15 minutes du départ.
 //    Ce sont des bases (1, 2 et 3 numéros). Un numéro non-partant ou disqualifié
 //    n'entre plus dans ces bases ;
@@ -331,11 +332,11 @@ class Planificateur extends ChangeNotifier {
   }
 
   // Écrit une période une seule fois, puis la fige.
-  // H4, H3, H2 et H1 reçoivent les 6 numéros de la synthèse, sans bases.
+  // H4, H3 et H2 reçoivent 6 numéros en deux groupes de 3 ; H1 reçoit 3 bases distinctes.
   void _ecrire(String cle, int n, InfoCourse c) {
     final List<int> cl = _classement(n);
     if (cl.isEmpty) return;
-    _lignes[cle] = _sixChevaux(cl);
+    _lignes[cle] = cle == 'H1' ? _basesH1(cl) : _sixChevaux(cl);
     _figees.add(cle);
     _etape(3, EtatEtape.terminee,
         'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
@@ -362,9 +363,16 @@ class Planificateur extends ChangeNotifier {
         cl.take(3).toList(),
       ];
 
-  // Ligne de 6 numéros en deux groupes (3 + 3), pour H4, H3, H2 et H1
+  // Ligne de 6 numéros en deux groupes (3 + 3), pour H4, H3 et H2
   List<List<int>> _sixChevaux(List<int> cl) => [
         cl.take(3).toList(),
+        cl.skip(3).take(3).toList(),
+      ];
+
+  // Ligne H1 : base de 1, base de 2 et base de 3, sans numéro répété dans la ligne
+  List<List<int>> _basesH1(List<int> cl) => [
+        cl.take(1).toList(),
+        cl.skip(1).take(2).toList(),
         cl.skip(3).take(3).toList(),
       ];
 
