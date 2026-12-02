@@ -953,7 +953,7 @@ Widget _groupe(
                           style: TextStyle(
                             color: AppColors.texte,
                             fontWeight: FontWeight.bold,
-                            fontSize: (largeur * 0.38).clamp(11.0, 18.0),
+                            fontSize: (largeur * 0.57).clamp(16.0, 27.0),
                           ),
                         )
                       : null,
