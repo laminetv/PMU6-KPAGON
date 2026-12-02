@@ -12,9 +12,10 @@ enum EtatEtape { attente, enCours, terminee, echec }
 // 2. après l'arrivée de la course 1, la course 2 prend le relais tout de suite ;
 // 3. après l'arrivée, la LONACI toutes les 30 secondes ;
 // 4. relance des sites seuls, à la demande.
-// Chaque période (H4, H3, H2, H1, DM) se calcule indépendamment, à partir
-// des sites disponibles à son moment. Un numéro non-partant ou disqualifié
-// est exclu de toute ligne écrite après l'annonce. Une ligne écrite ne change plus.
+// Grille :
+// - H4, H3, H2, H1 : dès qu'une période est due et qu'il y a 2 sites complets,
+//   la ligne est écrite avec les sites du moment, puis figée ;
+// - DM : recalculée à chaque site lu, jusqu'au départ.
 class Planificateur extends ChangeNotifier {
   Planificateur(this.lecteur, this.suivi) {
     suivi.surLecture = _surSiteLu;
@@ -103,10 +104,10 @@ class Planificateur extends ChangeNotifier {
 
   Future<void> relancerSites() => _cycle(avecLonaci: false);
 
-  // Appelé à chaque site lu : la dernière minute (DM) se met à jour pendant le passage
+  // Appelé à chaque site lu : la période due est écrite dès qu'il y a 2 sites complets
   void _surSiteLu() {
     if (_arrete) return;
-    _majDMVigueur();
+    _majSyntheseVigueur(DateTime.now());
     _prevenir();
   }
 
@@ -159,7 +160,6 @@ class Planificateur extends ChangeNotifier {
     _surveillerResultat();
   }
 
-  // Lit les sites pour la course en vigueur ; les lignes H sont écrites à la fin du passage
   Future<void> _lireSitesVigueur() async {
     final InfosJour? i = infos;
     if (i == null || (i.course1 == null && i.course2 == null)) return;
@@ -174,7 +174,7 @@ class Planificateur extends ChangeNotifier {
       complets > 0 ? EtatEtape.terminee : EtatEtape.echec,
       'Sites complets : $complets sur ${suivi.total}',
     );
-    _majSynthese(DateTime.now());
+    _majSyntheseVigueur(DateTime.now());
     _prevenir();
   }
 
@@ -191,8 +191,7 @@ class Planificateur extends ChangeNotifier {
       final InfosJour nouveau = await lecteur.lire();
       final InfosJour? ancien = infos;
       infos = ancien == null ? nouveau : ancien.fusionner(nouveau);
-      // Une nouvelle annonce de non-partant prend effet tout de suite sur la dernière minute
-      _majDMVigueur();
+      _majSyntheseVigueur(DateTime.now());
       return true;
     } catch (_) {
       return false;
@@ -245,18 +244,7 @@ class Planificateur extends ChangeNotifier {
         cl.skip(3).take(3).toList(),
       ];
 
-  // Met à jour la dernière minute (DM) pour la course en vigueur
-  void _majDMVigueur() {
-    final InfosJour? i = infos;
-    if (i == null) return;
-    final int n = numeroCourseVigueur(i);
-    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
-    if (c == null || c.terminee) return;
-    _verifierCourse(c);
-    _majDM(DateTime.now(), n, c);
-  }
-
-  // DM : bases 3, 2, 1 recalculées dès 45 minutes avant le départ, à partir des sites disponibles
+  // DM : bases 3, 2, 1 recalculées dès 45 minutes avant le départ
   void _majDM(DateTime maintenant, int n, InfoCourse c) {
     final DateTime? d = CalendrierLectures.depart(c, maintenant);
     if (d == null) return;
@@ -265,10 +253,9 @@ class Planificateur extends ChangeNotifier {
     _lignes['DM'] = _bases(_classement(n));
   }
 
-  // Synthèse écrite à la fin d'un passage. Chaque période est calculée à son moment,
-  // à partir des sites disponibles : H4, H3, H2, H1 ne dépendent pas des autres.
-  // Une ligne remplie est figée et ne change plus.
-  void _majSynthese(DateTime maintenant) {
+  // Écrit chaque période due (heure passée) dès qu'il y a 2 sites complets,
+  // puis la fige. Appelé à chaque site lu, à chaque lecture LONACI et en fin de passage.
+  void _majSyntheseVigueur(DateTime maintenant) {
     final InfosJour? i = infos;
     if (i == null) return;
     final int n = numeroCourseVigueur(i);
