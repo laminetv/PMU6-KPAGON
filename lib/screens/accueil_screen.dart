@@ -705,7 +705,9 @@ class _AccueilScreenState extends State<AccueilScreen>
                     contenu: _plan.ligne('DM'),
                     largeur: largeur,
                     hauteur: hauteur,
-                    trait: true),
+                    trait: true,
+                    // Le mot passe en vert pendant que l'application travaille
+                    actif: _plan.enCours),
                 _ligne(
                     groupes: const [1, 2, 3],
                     base: true,
@@ -790,7 +792,11 @@ Widget _ligne({
   required double largeur,
   required double hauteur,
   required bool trait,
+  bool actif = false,
 }) {
+  final Color couleurLibelle =
+      actif ? const Color(0xFF43A047) : AppColors.texteSecondaire;
+
   return Container(
     padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
     decoration: BoxDecoration(
@@ -861,16 +867,12 @@ Widget _ligne({
                         children: [
                           Text('DERNIÈRE',
                               style: TextStyle(
-                                  color: _plan.dmEnMiseAJour
-                                      ? const Color(0xFF43A047)
-                                      : AppColors.texteSecondaire,
+                                  color: couleurLibelle,
                                   fontSize: 9,
                                   fontWeight: FontWeight.bold)),
                           Text('MINUTE',
                               style: TextStyle(
-                                  color: _plan.dmEnMiseAJour
-                                      ? const Color(0xFF43A047)
-                                      : AppColors.texteSecondaire,
+                                  color: couleurLibelle,
                                   fontSize: 9,
                                   fontWeight: FontWeight.bold)),
                         ],
