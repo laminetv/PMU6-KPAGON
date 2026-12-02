@@ -314,8 +314,33 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
+  // Arrivée complète, en bas de la zone de la course terminée (rien si la course n'est pas terminée)
+  Widget _arrivee(int numero) {
+    final InfoCourse? c =
+        numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
+    if (c == null || !c.terminee) return const SizedBox.shrink();
+    return Positioned(
+      left: 0,
+      right: 30,
+      bottom: 0,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          'Arrivée : ${c.arrivee.join(' - ')}',
+          maxLines: 1,
+          style: const TextStyle(
+            color: AppColors.texte,
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+  }
+
   // Zone 2 et zone 3 : mêmes tailles. Le nom peut prendre deux lignes.
-  // Une fois la course terminée, l'arrivée remplace les détails.
+  // Une fois la course terminée, l'arrivée complète s'affiche en bas de la zone.
   Widget _texteCourse(int numero) {
     final InfoCourse? c =
         numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
@@ -405,19 +430,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                   height: 1.0,
                 ),
               ),
-              if (c.terminee)
-                Text(
-                  'Arrivée : ${c.arrivee.join(' - ')}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.texte,
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                    height: 1.0,
-                  ),
-                )
-              else if (aDetail)
+              if (!c.terminee && aDetail)
                 Text(
                   '${c.discipline} · ${c.distance} · ${c.partants} partants',
                   maxLines: 1,
@@ -524,6 +537,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                                   padding: const EdgeInsets.only(right: 30),
                                   child: _texteCourse(1),
                                 ),
+                                _arrivee(1),
                                 Positioned(
                                   top: 0,
                                   right: 0,
@@ -551,6 +565,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                                   padding: const EdgeInsets.only(right: 30),
                                   child: _texteCourse(2),
                                 ),
+                                _arrivee(2),
                                 Positioned(
                                   top: 0,
                                   right: 0,
