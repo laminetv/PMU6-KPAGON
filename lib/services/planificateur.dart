@@ -14,11 +14,11 @@ enum EtatDM { repos, travail, changement }
 // 1. chaque période (H4, H3, H2, H1) : un passage complet des sites démarre
 //    10 minutes avant son heure (ou tout de suite si l'heure est passée) ;
 // 2. à la fin d'un passage, toute période dont l'heure est passée et non figée
-//    est écrite avec les sites complets du moment, puis figée ;
+//    est écrite avec les sites complets du moment, puis figée. H4, H3, H2 et H1
+//    reçoivent les 6 numéros de la synthèse, sans bases ;
 // 3. dernière minute (DM) : une proposition à 45, 30 et 15 minutes du départ.
-//    Chacune est écrite à son heure exacte, après un passage complet lancé
-//    10 minutes avant. Si l'application est ouverte après un moment, ce moment
-//    est ignoré (aucune proposition en retard) ;
+//    Ce sont des bases (1, 2 et 3 numéros). Un numéro non-partant ou disqualifié
+//    n'entre plus dans ces bases ;
 // 4. après l'arrivée de la course 1, la course 2 prend le relais.
 class Planificateur extends ChangeNotifier {
   Planificateur(this.lecteur, this.suivi) {
@@ -330,11 +330,12 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
-  // Écrit une ligne de période une seule fois, puis la fige
+  // Écrit une période une seule fois, puis la fige.
+  // H4, H3, H2 et H1 reçoivent les 6 numéros de la synthèse, sans bases.
   void _ecrire(String cle, int n, InfoCourse c) {
     final List<int> cl = _classement(n);
     if (cl.isEmpty) return;
-    _lignes[cle] = cle == 'H1' ? _bases(cl) : _sixChevaux(cl);
+    _lignes[cle] = _sixChevaux(cl);
     _figees.add(cle);
     _etape(3, EtatEtape.terminee,
         'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
@@ -359,12 +360,14 @@ class Planificateur extends ChangeNotifier {
       });
   }
 
+  // Bases de la dernière minute : 1, 2 et 3 numéros (un même numéro peut revenir d'une base à l'autre)
   List<List<int>> _bases(List<int> cl) => [
         cl.take(1).toList(),
         cl.take(2).toList(),
         cl.take(3).toList(),
       ];
 
+  // Ligne de 6 numéros en deux groupes (3 + 3), pour H4, H3, H2 et H1
   List<List<int>> _sixChevaux(List<int> cl) => [
         cl.take(3).toList(),
         cl.skip(3).take(3).toList(),
@@ -452,7 +455,7 @@ class Planificateur extends ChangeNotifier {
     _programmerDM();
   }
 
-  // Écrit la ligne DM ; signale un changement pendant 10 secondes
+  // Écrit la ligne DM (bases 1, 2 et 3) ; signale un changement pendant 10 secondes
   void _majDM(int n) {
     if (suivi.complets(n) < 1) return;
     final List<List<int>> nouvelle = _bases(_classement(n));
