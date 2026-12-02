@@ -349,15 +349,10 @@ class Planificateur extends ChangeNotifier {
     return c == null ? {} : c.nonPartants.toSet();
   }
 
-  // Classement des numéros par nombre de sites qui les citent, sans les exclus
+  // Classement des numéros par nombre de sites, puis par rang, sans les exclus
   List<int> _classement(int n) {
-    final Map<int, int> comptes = suivi.comptes(n);
     final Set<int> exclus = _exclus(n);
-    return comptes.keys.where((k) => !exclus.contains(k)).toList()
-      ..sort((a, b) {
-        final int parCompte = comptes[b]!.compareTo(comptes[a]!);
-        return parCompte != 0 ? parCompte : a.compareTo(b);
-      });
+    return suivi.classement(n).where((k) => !exclus.contains(k)).toList();
   }
 
   // Bases de la dernière minute : 1, 2 et 3 numéros (un même numéro peut revenir d'une base à l'autre)
