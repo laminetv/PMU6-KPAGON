@@ -7,15 +7,17 @@ import 'suivi_sites.dart';
 
 enum EtatEtape { attente, enCours, terminee, echec }
 
-// Règle unique pour H4, H3, H2, H1 :
-// 1. à 10 minutes avant chaque période, un passage complet des sites (3 tours) est lancé ;
-//    si l'application est ouverte après ce moment, le passage démarre tout de suite ;
-// 2. à la fin de chaque passage, toute période dont l'heure est passée et qui n'est
-//    pas encore figée est écrite avec les sites complets du moment, puis figée ;
-// 3. une ligne figée ne change plus ;
-// 4. DM (dernière minute) : recalculée à la fin de chaque passage et à chaque
-//    lecture programmée (toutes les 10 minutes), jusqu'au départ.
-// Après l'arrivée de la course 1, la course 2 prend le relais.
+// Couleur de la dernière minute : repos (gris), travail (vert), changement (bleu)
+enum EtatDM { repos, travail, changement }
+
+// Règles :
+// 1. chaque période (H4, H3, H2, H1) : un passage complet des sites démarre
+//    10 minutes avant son heure (ou tout de suite si l'heure est passée) ;
+// 2. à la fin d'un passage, toute période dont l'heure est passée et non figée
+//    est écrite avec les sites complets du moment, puis figée ;
+// 3. dernière minute (DM) : une synthèse à 45, 30 et 15 minutes du départ.
+//    Chacune commence par un passage complet, lancé 10 minutes avant ;
+// 4. après l'arrivée de la course 1, la course 2 prend le relais.
 class Planificateur extends ChangeNotifier {
   Planificateur(this.lecteur, this.suivi) {
     suivi.surLecture = _surSiteLu;
@@ -31,10 +33,12 @@ class Planificateur extends ChangeNotifier {
 
   final Map<String, List<List<int>>> _lignes = {};
   final Set<String> _figees = {};
+  final Set<String> _dmFaites = {};
   String _refSynthese = '';
 
-  // Vrai pendant le recalcul de la dernière minute (DM), pour la couleur du libellé
-  bool dmEnMiseAJour = false;
+  bool _dmTravail = false;
+  DateTime? _dmChangementJusquA;
+  Timer? _minuteurChangementDM;
 
   // 1 LONACI, 2 Sites, 3 Synthèse, 4 Dernière minute
   final Map<int, EtatEtape> _etapes = {
@@ -54,6 +58,7 @@ class Planificateur extends ChangeNotifier {
   Timer? _minuteurResultat;
   Timer? _minuteurDepart;
   Timer? _minuteurPeriode;
+  Timer? _minuteurDM;
   bool _arrete = false;
   String _jour = '';
 
@@ -65,9 +70,22 @@ class Planificateur extends ChangeNotifier {
     'H1': Duration(hours: 1),
   };
 
+  // Moments de la dernière minute, en minutes avant le départ
+  static const List<int> _minutesDM = [45, 30, 15];
+
   List<List<int>> ligne(String cle) => _lignes[cle] ?? const [];
 
   EtatEtape etape(int n) => _etapes[n] ?? EtatEtape.attente;
+
+  // Couleur du libellé de la dernière minute
+  EtatDM get etatDM {
+    if (_dmTravail) return EtatDM.travail;
+    final DateTime? fin = _dmChangementJusquA;
+    if (fin != null && DateTime.now().isBefore(fin)) {
+      return EtatDM.changement;
+    }
+    return EtatDM.repos;
+  }
 
   int get numeroVigueur {
     final InfosJour? i = infos;
@@ -117,7 +135,7 @@ class Planificateur extends ChangeNotifier {
 
   Future<void> relancerSites() => _cycle(avecLonaci: false);
 
-  // Appelé à chaque site lu : la zone 5 se met à jour (SuiviSites notifie)
+  // Appelé à chaque site lu : la zone 5 se met à jour
   void _surSiteLu() {
     if (_arrete) return;
     _prevenir();
@@ -171,9 +189,10 @@ class Planificateur extends ChangeNotifier {
     _programmerDepart();
     _surveillerResultat();
     _programmerPeriodes();
+    _programmerDM();
   }
 
-  // Un passage complet des sites (3 tours), puis fin de passage
+  // Un passage complet des sites (3 tours), puis écriture des périodes dues
   Future<void> _passageSites() async {
     final InfosJour? i = infos;
     if (i == null || (i.course1 == null && i.course2 == null)) return;
@@ -197,8 +216,7 @@ class Planificateur extends ChangeNotifier {
     if (jour != _jour) {
       _jour = jour;
       infos = null;
-      _lignes.clear();
-      _figees.clear();
+      _reinitialiser();
       _refSynthese = '';
     }
     try {
@@ -211,17 +229,22 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
-  // Vide les lignes si la course en vigueur a changé
+  // Vide tout si la course en vigueur a changé
   void _verifierCourse(InfoCourse c) {
     if (_refSynthese != c.reference) {
-      _lignes.clear();
-      _figees.clear();
+      _reinitialiser();
       _refSynthese = c.reference;
     }
   }
 
-  // Programme la prochaine action : un passage à 10 minutes avant une période
-  // non figée, ou la fin de passage à l'heure exacte d'une période
+  void _reinitialiser() {
+    _lignes.clear();
+    _figees.clear();
+    _dmFaites.clear();
+    _dmChangementJusquA = null;
+  }
+
+  // Programme le passage précédant la prochaine période non figée
   void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfosJour? i = infos;
@@ -249,7 +272,7 @@ class Planificateur extends ChangeNotifier {
         evenement = periode;
         estPassage = false;
       } else {
-        // Période passée non figée : un nouveau passage tout de suite
+        // Période passée non figée : un passage tout de suite
         evenement = maintenant;
         estPassage = true;
       }
@@ -280,8 +303,7 @@ class Planificateur extends ChangeNotifier {
     });
   }
 
-  // Fin de passage : écrit toute période dont l'heure est passée et non figée,
-  // avec les sites complets du moment, puis met à jour DM
+  // Fin de passage : écrit les périodes dont l'heure est passée et non figée
   void _finPassage() {
     final InfosJour? i = infos;
     if (i == null) return;
@@ -303,8 +325,6 @@ class Planificateur extends ChangeNotifier {
       }
       _ecrire(p.key, n, c);
     }
-
-    _majDMVigueur();
   }
 
   // Écrit une ligne de période une seule fois, puis la fige
@@ -347,23 +367,95 @@ class Planificateur extends ChangeNotifier {
         cl.skip(3).take(3).toList(),
       ];
 
-  // DM : bases 3, 2, 1 dès 45 minutes avant le départ.
-  // Appelée en fin de passage et par les lectures programmées.
-  void _majDMVigueur() {
+  // Dernière minute : programme la prochaine des synthèses (45, 30, 15 minutes).
+  // Le passage commence 10 minutes avant ; si l'application est ouverte plus tard,
+  // le passage démarre tout de suite.
+  void _programmerDM() {
+    _minuteurDM?.cancel();
     final InfosJour? i = infos;
-    if (i == null) return;
+    if (i == null || _arrete) return;
     final int n = numeroCourseVigueur(i);
     final InfoCourse? c = n == 1 ? i.course1 : i.course2;
     if (c == null || c.terminee) return;
     _verifierCourse(c);
+
     final DateTime maintenant = DateTime.now();
     final DateTime? d = CalendrierLectures.depart(c, maintenant);
     if (d == null) return;
+
+    DateTime? quand;
+    int? minutes;
+    for (final int m in _minutesDM) {
+      if (_dmFaites.contains('${c.reference}|$m')) continue;
+      final DateTime t = d.subtract(Duration(minutes: m));
+      // Moment déjà passé : on ne le rattrape pas
+      if (!maintenant.isBefore(t)) continue;
+      final DateTime lancement = t.subtract(const Duration(minutes: 10));
+      final DateTime debut =
+          lancement.isAfter(maintenant) ? lancement : maintenant;
+      if (quand == null || debut.isBefore(quand)) {
+        quand = debut;
+        minutes = m;
+      }
+    }
+    if (quand == null || minutes == null) return;
+
+    final int mFinal = minutes;
+    _minuteurDM = Timer(quand.difference(maintenant), () => _passageDM(mFinal));
+  }
+
+  // Passage complet puis synthèse de la dernière minute
+  Future<void> _passageDM(int m) async {
+    if (_arrete) return;
+    if (enCours) {
+      _minuteurDM = Timer(const Duration(minutes: 1), () => _passageDM(m));
+      return;
+    }
+    final InfosJour? i = infos;
+    final int n = i == null ? 1 : numeroCourseVigueur(i);
+    final InfoCourse? c = i == null ? null : (n == 1 ? i.course1 : i.course2);
+    if (c == null || c.terminee) {
+      _programmerDM();
+      return;
+    }
+
+    enCours = true;
+    _dmTravail = true;
+    _prevenir();
+
+    await _passageSites();
+
+    _dmFaites.add('${c.reference}|$m');
+    _majDM(n);
+
+    _dmTravail = false;
+    enCours = false;
+    _prevenir();
+    _programmerDM();
+  }
+
+  // Met à jour la ligne DM ; signale un changement pendant 10 secondes
+  void _majDM(int n) {
     if (suivi.complets(n) < 1) return;
-    if (maintenant.isBefore(d.subtract(const Duration(minutes: 45)))) return;
-    dmEnMiseAJour = true;
-    _lignes['DM'] = _bases(_classement(n));
-    dmEnMiseAJour = false;
+    final List<List<int>> nouvelle = _bases(_classement(n));
+    final bool change = !_identique(_lignes['DM'], nouvelle);
+    _lignes['DM'] = nouvelle;
+    if (change) {
+      _dmChangementJusquA = DateTime.now().add(const Duration(seconds: 10));
+      _minuteurChangementDM?.cancel();
+      _minuteurChangementDM = Timer(const Duration(seconds: 10), _prevenir);
+    }
+  }
+
+  bool _identique(List<List<int>>? a, List<List<int>> b) {
+    if (a == null || a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i].length != b[i].length) return false;
+      for (int j = 0; j < a[i].length; j++) {
+        if (a[i][j] != b[i][j]) return false;
+      }
+    }
+    return true;
   }
 
   DateTime _suivante(bool lonaciOk) {
@@ -425,6 +517,7 @@ class Planificateur extends ChangeNotifier {
     _programmerDepart();
     _surveillerResultat();
     _programmerPeriodes();
+    _programmerDM();
   }
 
   void _programmerDepart() {
@@ -458,6 +551,8 @@ class Planificateur extends ChangeNotifier {
     _minuteurResultat?.cancel();
     _minuteurDepart?.cancel();
     _minuteurPeriode?.cancel();
+    _minuteurDM?.cancel();
+    _minuteurChangementDM?.cancel();
     super.dispose();
   }
 }
