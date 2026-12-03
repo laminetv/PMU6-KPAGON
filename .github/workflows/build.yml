@@ -24,6 +24,13 @@ jobs:
       - name: Créer les dossiers natifs Android (si absents)
         run: flutter create --platforms=android --project-name pronostics_app .
 
+      - name: Installer ImageMagick (si le logo existe)
+        run: |
+          if [ -f assets/logo.png ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq imagemagick
+          fi
+
       - name: Mettre le logo dans l'icône de l'application (si assets/logo.png existe)
         run: |
           if [ -f assets/logo.png ]; then
