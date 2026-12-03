@@ -39,7 +39,7 @@ class LecteurLonacionline implements LecteurSite {
             );
             final String texte = brut?.toString() ?? '';
             final bool pret =
-                RegExp(r'Nationale\s*2', caseSensitive: false).hasMatch(texte) &&
+                RegExp(r'Nationale\s*[12]', caseSensitive: false).hasMatch(texte) &&
                     (texte.toLowerCase().contains('partants') ||
                         _motifArrivee.hasMatch(texte));
             if (pret) {
