@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'screens/accueil_screen.dart';
+import 'screens/ecran_code.dart';
 import 'theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Barre d'état et barre de navigation sombres, comme le fond
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Color(0xFF000000),
     statusBarIconBrightness: Brightness.light,
@@ -14,11 +13,16 @@ void main() {
     systemNavigationBarIconBrightness: Brightness.light,
     systemNavigationBarContrastEnforced: false,
   ));
-  runApp(const PronosticsApp());
+  final bool codeExiste = await CodeAcces.existeCode();
+  runApp(PronosticsApp(
+    modeDepart: codeExiste ? ModeCode.verrou : ModeCode.creation,
+  ));
 }
 
 class PronosticsApp extends StatelessWidget {
-  const PronosticsApp({super.key});
+  const PronosticsApp({super.key, required this.modeDepart});
+
+  final ModeCode modeDepart;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +30,7 @@ class PronosticsApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'PMU6-KPAGON',
       theme: AppTheme.sombre,
-      home: const AccueilScreen(),
+      home: EcranCode(mode: modeDepart),
     );
   }
 }
