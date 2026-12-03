@@ -439,7 +439,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                   height: 1.0,
                 ),
               ),
-              if (!c.terminee && aDetail)
+              if (aDetail)
                 Text(
                   '${c.discipline} · ${c.distance} · ${c.partants} partants',
                   maxLines: 1,
