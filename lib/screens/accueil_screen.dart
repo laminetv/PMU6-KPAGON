@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../collecteur/collecteur_principal.dart';
 import '../data/sites_par_defaut.dart';
 import '../models/site.dart';
 import '../services/calendrier_lectures.dart';
@@ -22,7 +23,7 @@ import '../widgets/dialogue_site.dart';
 import '../widgets/section_categorie.dart';
 import 'ecran_code.dart';
 
-// Sites qui ont leur propre lecteur ; tous les autres de la liste passent par le lecteur général
+// Sites qui ont leur propre lecteur ; tous les autres de la liste passent par le collecteur
 const Set<String> _sitesSpecifiques = {
   'Genybet',
   'Turf.bzh',
@@ -38,7 +39,8 @@ List<LecteurPronostic> _tousLesLecteurs() {
     LecteurTirageGagnant(),
     LecteurPronosticsTurf(),
     for (final Site s in sitesParDefaut)
-      if (!_sitesSpecifiques.contains(s.nom)) LecteurCotesGenerique(s.nom),
+      if (!_sitesSpecifiques.contains(s.nom))
+        CollecteurPrincipal(s.nom, categorie: s.categorie),
   ];
 }
 
