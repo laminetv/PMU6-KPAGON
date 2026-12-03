@@ -20,6 +20,7 @@ import '../services/suivi_sites.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dialogue_site.dart';
 import '../widgets/section_categorie.dart';
+import 'ecran_code.dart';
 
 // Sites qui ont leur propre lecteur ; tous les autres de la liste passent par le lecteur général
 const Set<String> _sitesSpecifiques = {
@@ -162,6 +163,14 @@ class _AccueilScreenState extends State<AccueilScreen>
       _rotation.stop();
       _rotation.value = 0;
     }
+  }
+
+  Future<void> _changerCode() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const EcranCode(mode: ModeCode.changement),
+      ),
+    );
   }
 
   void _ouvrirFenetre() {
@@ -515,12 +524,13 @@ class _AccueilScreenState extends State<AccueilScreen>
                                     ),
                                   ),
                                 ),
-                                const Text(
-                                  'V1.0',
-                                  style: TextStyle(
-                                    color: AppColors.texteSecondaire,
-                                    fontSize: 12,
-                                  ),
+                                IconButton(
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                      minWidth: 28, minHeight: 28),
+                                  icon: const Icon(Icons.lock_outline,
+                                      color: AppColors.texte, size: 20),
+                                  onPressed: _changerCode,
                                 ),
                                 const SizedBox(width: 8),
                                 _reperesEtapes(),
