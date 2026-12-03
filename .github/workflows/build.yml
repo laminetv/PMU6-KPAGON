@@ -14,7 +14,7 @@ jobs:
         run: |
           test -f pubspec.yaml || { echo "ERREUR : pubspec.yaml absent à la racine du dépôt"; exit 1; }
           test -f lib/main.dart || { echo "ERREUR : lib/main.dart absent"; exit 1; }
-          grep -q "AccueilScreen" lib/main.dart || { echo "ERREUR : lib/main.dart ne lance pas AccueilScreen"; exit 1; }
+          grep -q "EcranCode" lib/main.dart || { echo "ERREUR : lib/main.dart ne lance pas EcranCode"; exit 1; }
 
       - name: Installer Flutter
         uses: subosito/flutter-action@v2
@@ -23,6 +23,19 @@ jobs:
 
       - name: Créer les dossiers natifs Android (si absents)
         run: flutter create --platforms=android --project-name pronostics_app .
+
+      - name: Mettre le logo dans l'icône de l'application (si assets/logo.png existe)
+        run: |
+          if [ -f assets/logo.png ]; then
+            for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+              dossier=${d%%:*}
+              taille=${d##*:}
+              convert assets/logo.png -resize ${taille}x${taille} android/app/src/main/res/mipmap-$dossier/ic_launcher.png
+            done
+            echo "Logo appliqué"
+          else
+            echo "Pas de logo : icône Flutter par défaut"
+          fi
 
       - name: Supprimer le test par défaut
         run: rm -rf test
