@@ -19,6 +19,8 @@ class PointsSites extends ChangeNotifier {
   final Map<String, List<int>> _pronos = {};
   // « jour|référence » déjà comptées : évite un double comptage
   final Set<String> _comptees = {};
+  // Vrai une fois les données sauvegardées relues : tant que ce n'est pas le cas, rien n'est écrit
+  bool _charge = false;
 
   int points(String site) => _points[site] ?? 0;
 
@@ -43,7 +45,9 @@ class PointsSites extends ChangeNotifier {
     } catch (_) {
       // Données illisibles : on repart de zéro
     }
+    _charge = true;
     verifierCycle();
+    notifyListeners();
   }
 
   // Remet les points à zéro au bout de 14 jours
@@ -65,6 +69,7 @@ class PointsSites extends ChangeNotifier {
 
   // Appelé quand une arrivée est connue : compte les numéros présents dans l'arrivée
   Future<void> compterArrivees(InfosJour infos) async {
+    if (!_charge) return;
     final String jour = dateDuJour();
     bool change = false;
     for (final InfoCourse? c in [infos.course1, infos.course2]) {
@@ -94,6 +99,7 @@ class PointsSites extends ChangeNotifier {
   }
 
   Future<void> _sauver() async {
+    if (!_charge) return;
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setString(
