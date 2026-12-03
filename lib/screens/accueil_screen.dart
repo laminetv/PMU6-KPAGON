@@ -101,6 +101,19 @@ Color _couleurDM(EtatDM e) {
   }
 }
 
+// Couleur de l'icône d'actualisation : gris au repos, bleu pendant les 3 tours, vert une fois terminés
+Color _couleurActualisation(EtatEtape e) {
+  switch (e) {
+    case EtatEtape.enCours:
+      return const Color(0xFF1E88E5);
+    case EtatEtape.terminee:
+      return const Color(0xFF43A047);
+    case EtatEtape.attente:
+    case EtatEtape.echec:
+      return AppColors.texte;
+  }
+}
+
 class AccueilScreen extends StatefulWidget {
   const AccueilScreen({super.key});
 
@@ -590,8 +603,11 @@ class _AccueilScreenState extends State<AccueilScreen>
                                           child: child,
                                         );
                                       },
-                                      child: const Icon(Icons.refresh,
-                                          color: AppColors.texte),
+                                      child: Icon(
+                                        Icons.refresh,
+                                        color: _couleurActualisation(
+                                            _plan.etape(2)),
+                                      ),
                                     ),
                                   ),
                                 ),
