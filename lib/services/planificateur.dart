@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'calendrier_lectures.dart';
 import 'lecteur_site.dart';
 import 'service_premier_plan.dart';
@@ -65,6 +67,10 @@ class Planificateur extends ChangeNotifier {
   Timer? _minuteurDM;
   bool _arrete = false;
   String _jour = '';
+  bool _charge = false;
+  bool _premierCycle = true;
+
+  static const String _cleStockage = 'planificateur_v1';
 
   // Heure de chaque période avant le départ
   static const Map<String, Duration> _periodes = {
@@ -130,7 +136,8 @@ class Planificateur extends ChangeNotifier {
     return false;
   }
 
-  void demarrer() {
+  Future<void> demarrer() async {
+    await _charger();
     ServicePremierPlan.demarrer();
     _cycle();
   }
@@ -143,6 +150,78 @@ class Planificateur extends ChangeNotifier {
   void _surSiteLu() {
     if (_arrete) return;
     _prevenir();
+  }
+
+  // Recharge les lignes déjà écrites pour le jour en cours (après un arrêt de l'application)
+  Future<void> _charger() async {
+    if (_charge) return;
+    _charge = true;
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? brut = prefs.getString(_cleStockage);
+      if (brut == null) return;
+      final Map<String, dynamic> m = jsonDecode(brut) as Map<String, dynamic>;
+      if (m['jour'] != dateDuJour()) return;
+      _refSynthese = m['ref'] as String? ?? '';
+      _lignes
+        ..clear()
+        ..addAll((m['lignes'] as Map<String, dynamic>).map((k, v) => MapEntry(
+            k,
+            (v as List)
+                .map((g) => List<int>.from(g as List))
+                .toList())));
+      _figees
+        ..clear()
+        ..addAll(List<String>.from(m['figees'] as List));
+      _dmTraitees
+        ..clear()
+        ..addAll(List<int>.from(m['dmTraitees'] as List));
+      _jour = dateDuJour();
+    } catch (_) {
+      // Données illisibles : on repart de zéro
+    }
+  }
+
+  // Sauvegarde les lignes écrites, pour les retrouver après un arrêt
+  Future<void> _sauver() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _cleStockage,
+        jsonEncode({
+          'jour': dateDuJour(),
+          'ref': _refSynthese,
+          'lignes': _lignes,
+          'figees': _figees.toList(),
+          'dmTraitees': _dmTraitees.toList(),
+        }),
+      );
+    } catch (_) {
+      // Sauvegarde impossible : les lignes restent en mémoire pour cette session
+    }
+  }
+
+  // Au premier cycle après un démarrage, les périodes déjà passées sans donnée
+  // sauvegardée sont marquées faites (vides) : elles ne reçoivent pas le classement du moment
+  void _marquerPeriodesPassees() {
+    final InfosJour? i = infos;
+    if (i == null) return;
+    final int n = numeroCourseVigueur(i);
+    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
+    if (c == null || c.terminee) return;
+    _verifierCourse(c);
+
+    final DateTime maintenant = DateTime.now();
+    final DateTime? d = CalendrierLectures.depart(c, maintenant);
+    if (d == null) return;
+
+    for (final MapEntry<String, Duration> p in _periodes.entries) {
+      if (_figees.contains(p.key)) continue;
+      if (!maintenant.isBefore(d.subtract(p.value))) {
+        _figees.add(p.key);
+      }
+    }
+    _sauver();
   }
 
   Future<void> _cycle({bool avecLonaci = true}) async {
@@ -167,6 +246,11 @@ class Planificateur extends ChangeNotifier {
         _etape(1, EtatEtape.echec,
             lonaciOk ? 'Aucune course trouvée' : 'LONACI non lue');
       }
+    }
+
+    if (_premierCycle) {
+      _premierCycle = false;
+      _marquerPeriodesPassees();
     }
 
     await _passageSites();
@@ -194,6 +278,7 @@ class Planificateur extends ChangeNotifier {
     _surveillerResultat();
     _programmerPeriodes();
     _programmerDM();
+    _sauver();
   }
 
   // Un passage complet des sites (3 tours), puis écriture des périodes dues
@@ -213,6 +298,7 @@ class Planificateur extends ChangeNotifier {
     );
     _finPassage();
     _prevenir();
+    _sauver();
   }
 
   Future<bool> _lireLonaci() async {
@@ -246,6 +332,7 @@ class Planificateur extends ChangeNotifier {
     _figees.clear();
     _dmTraitees.clear();
     _dmChangementJusquA = null;
+    _sauver();
   }
 
   // Programme le passage précédant la prochaine période non figée
@@ -329,6 +416,7 @@ class Planificateur extends ChangeNotifier {
       }
       _ecrire(p.key, n, c);
     }
+    _sauver();
   }
 
   // Écrit une période une seule fois, puis la fige.
@@ -456,6 +544,7 @@ class Planificateur extends ChangeNotifier {
     enCours = false;
     _prevenir();
     _programmerDM();
+    _sauver();
   }
 
   // Écrit la ligne DM (bases 1, 2 et 3) ; signale un changement pendant 10 secondes
@@ -542,6 +631,7 @@ class Planificateur extends ChangeNotifier {
     _surveillerResultat();
     _programmerPeriodes();
     _programmerDM();
+    _sauver();
   }
 
   void _programmerDepart() {
