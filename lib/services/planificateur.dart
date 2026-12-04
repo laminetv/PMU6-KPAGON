@@ -14,7 +14,7 @@ enum EtatDM { repos, travail, changement }
 
 // Règles :
 // 1. chaque période (H4, H3, H2, H1) : un passage des sites démarre
-//    20 minutes avant son heure (ou tout de suite si l'heure est passée) ;
+//    16 minutes avant son heure (ou tout de suite si l'heure est passée) ;
 // 2. à l'heure de la période, elle est écrite avec les sites qui ont répondu
 //    à ce moment, puis figée. H4, H3 et H2 reçoivent les 6 numéros de la
 //    synthèse, sans bases. H1 reçoit 3 bases distinctes (1, 2 et 3 numéros) ;
@@ -345,7 +345,7 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  // Programme le prochain événement : lancement d'un passage (20 min avant une période)
+  // Programme le prochain événement : lancement d'un passage (16 min avant une période)
   // ou écriture d'une période à son heure
   void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
@@ -364,7 +364,7 @@ class Planificateur extends ChangeNotifier {
       if (_figees.contains(p.key)) continue;
       final DateTime periode = d.subtract(p.value);
       final DateTime lancement =
-          periode.subtract(const Duration(minutes: 20));
+          periode.subtract(const Duration(minutes: 16));
       final DateTime evenement;
       final bool estPassage;
       if (lancement.isAfter(maintenant)) {
