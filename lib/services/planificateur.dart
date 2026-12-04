@@ -43,6 +43,8 @@ class Planificateur extends ChangeNotifier {
   String _refSynthese = '';
 
   bool _dmTravail = false;
+  // Vrai pendant qu'un passage de sites tourne (sert à la rotation du bouton)
+  bool _sitesEnCours = false;
   DateTime? _dmChangementJusquA;
   Timer? _minuteurChangementDM;
 
@@ -119,7 +121,9 @@ class Planificateur extends ChangeNotifier {
     _detail[n] = texte;
   }
 
-  bool get actualise => lectureLonaci || attendResultat;
+  // Rotation du bouton : LONACI en cours, ou passage des sites en cours.
+  // L'attente d'un résultat ne fait plus tourner le bouton.
+  bool get actualise => lectureLonaci || _sitesEnCours;
 
   bool get attendResultat {
     final InfosJour? i = infos;
@@ -285,9 +289,15 @@ class Planificateur extends ChangeNotifier {
   Future<void> _passageSites() async {
     final InfosJour? i = infos;
     if (i == null || (i.course1 == null && i.course2 == null)) return;
+    _sitesEnCours = true;
     _etape(2, EtatEtape.enCours, 'Lecture des sites…');
     _prevenir();
-    await suivi.lancer(i);
+    try {
+      await suivi.lancer(i);
+    } finally {
+      // Le bouton arrête de tourner dès que les sites ont fini
+      _sitesEnCours = false;
+    }
     if (_arrete) return;
     final int n = numeroCourseVigueur(i);
     final int complets = suivi.complets(n);
