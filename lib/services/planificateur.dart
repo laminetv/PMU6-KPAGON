@@ -13,14 +13,14 @@ enum EtatEtape { attente, enCours, terminee, echec }
 enum EtatDM { repos, travail, changement }
 
 // Règles :
-// 1. chaque période (H4, H3, H2, H1) : un passage complet des sites démarre
-//    10 minutes avant son heure (ou tout de suite si l'heure est passée) ;
-// 2. à la fin d'un passage, toute période dont l'heure est passée et non figée
-//    est écrite avec les sites complets du moment, puis figée. H4, H3 et H2
-//    reçoivent les 6 numéros de la synthèse, sans bases. H1 reçoit 3 bases
-//    distinctes (1, 2 et 3 numéros) ;
+// 1. chaque période (H4, H3, H2, H1) : un passage des sites démarre
+//    20 minutes avant son heure (ou tout de suite si l'heure est passée) ;
+// 2. à l'heure de la période, elle est écrite avec les sites qui ont répondu
+//    à ce moment, puis figée. H4, H3 et H2 reçoivent les 6 numéros de la
+//    synthèse, sans bases. H1 reçoit 3 bases distinctes (1, 2 et 3 numéros) ;
 // 3. dernière minute (DM) : une proposition à 45, 30 et 15 minutes du départ.
-//    Ce sont des bases (1, 2 et 3 numéros). Un numéro non-partant ou disqualifié
+//    Ce sont des bases (1, 2 et 3 numéros), prises parmi les sites qui ont
+//    répondu à l'heure du moment. Un numéro non-partant ou disqualifié
 //    n'entre plus dans ces bases ;
 // 4. après l'arrivée de la course 1, la course 2 prend le relais.
 class Planificateur extends ChangeNotifier {
@@ -335,7 +335,8 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  // Programme le passage précédant la prochaine période non figée
+  // Programme le prochain événement : lancement d'un passage (20 min avant une période)
+  // ou écriture d'une période à son heure
   void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfosJour? i = infos;
@@ -353,7 +354,7 @@ class Planificateur extends ChangeNotifier {
       if (_figees.contains(p.key)) continue;
       final DateTime periode = d.subtract(p.value);
       final DateTime lancement =
-          periode.subtract(const Duration(minutes: 10));
+          periode.subtract(const Duration(minutes: 20));
       final DateTime evenement;
       final bool estPassage;
       if (lancement.isAfter(maintenant)) {
@@ -374,7 +375,7 @@ class Planificateur extends ChangeNotifier {
     }
     if (quand == null) return;
 
-    _minuteurPeriode = Timer(quand.difference(maintenant), () async {
+    _minuteurPeriode = Timer(quand.difference(maintenant), () {
       if (_arrete) return;
       if (passage) {
         if (enCours) {
@@ -384,8 +385,12 @@ class Planificateur extends ChangeNotifier {
         }
         enCours = true;
         _prevenir();
-        await _passageSites();
-        enCours = false;
+        // Le passage tourne en arrière-plan : la période sera écrite à son heure,
+        // avec les sites qui ont répondu à ce moment
+        _passageSites().whenComplete(() {
+          enCours = false;
+          _prevenir();
+        });
       } else {
         _finPassage();
       }
@@ -501,12 +506,13 @@ class Planificateur extends ChangeNotifier {
     final DateTime debut =
         lancement.isAfter(maintenant) ? lancement : maintenant;
 
-    _minuteurDM = Timer(debut.difference(maintenant), () async {
-      await _passageDM(m);
+    _minuteurDM = Timer(debut.difference(maintenant), () {
+      _passageDM(m);
     });
   }
 
-  // Passage complet, puis écriture de la dernière minute à l'heure du moment
+  // Lancement des sites, puis écriture de la dernière minute à l'heure du moment,
+  // avec les sites qui ont répondu à ce moment (sans attendre la fin des tours)
   Future<void> _passageDM(int m) async {
     if (_arrete) return;
     if (enCours) {
@@ -523,7 +529,8 @@ class Planificateur extends ChangeNotifier {
     _dmTravail = true;
     _prevenir();
 
-    await _passageSites();
+    // Les sites tournent en arrière-plan, sans bloquer la dernière minute
+    _passageSites();
 
     // Attend l'heure exacte du moment avant d'écrire la proposition
     final DateTime? d = CalendrierLectures.depart(c, DateTime.now());
