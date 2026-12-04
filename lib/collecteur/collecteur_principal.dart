@@ -85,6 +85,7 @@ class CollecteurPrincipal implements LecteurPronostic {
     final Completer<_ContenuPage?> resultat = Completer<_ContenuPage?>();
     Timer? minuteur;
     bool charge = false;
+    final bool estRechercheRapide = url.contains('duckduckgo.com');
 
     final HeadlessInAppWebView navigateur = HeadlessInAppWebView(
       initialUrlRequest: URLRequest(url: WebUri(url)),
@@ -97,7 +98,7 @@ class CollecteurPrincipal implements LecteurPronostic {
         if (charge) return;
         charge = true;
         int essais = 0;
-        minuteur = Timer.periodic(const Duration(seconds: 1), (t) async {
+        minuteur = Timer.periodic(const Duration(milliseconds: 800), (t) async {
           essais++;
           try {
             final dynamic brutTexte = await controleur.evaluateJavascript(
@@ -109,14 +110,14 @@ class CollecteurPrincipal implements LecteurPronostic {
             final String texte = brutTexte?.toString() ?? '';
             final String html = brutHtml?.toString() ?? '';
 
-            if (texte.trim().length > 250 || essais >= 8) {
+            if (texte.trim().length > 200 || essais >= (estRechercheRapide ? 3 : 6)) {
               t.cancel();
               if (!resultat.isCompleted) {
                 resultat.complete(_ContenuPage(texte: texte, html: html));
               }
             }
           } catch (_) {
-            if (essais >= 8) {
+            if (essais >= 6) {
               t.cancel();
               if (!resultat.isCompleted) resultat.complete(null);
             }
@@ -131,7 +132,7 @@ class CollecteurPrincipal implements LecteurPronostic {
     try {
       await navigateur.run();
       return await resultat.future.timeout(
-        const Duration(seconds: 18),
+        Duration(seconds: estRechercheRapide ? 10 : 15),
         onTimeout: () => null,
       );
     } catch (_) {
