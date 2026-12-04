@@ -47,11 +47,23 @@ class CibleLonaci {
   String get dateFr =>
       '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
 
-  String get hippodromeSlug {
+  String get dateLettres {
+    const List<String> mois = [
+      'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
+      'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'
+    ];
+    return '${date.day} ${mois[date.month - 1]} ${date.year}';
+  }
+
+  String get hippodromeSlug => _slugifier(hippodrome);
+
+  String get nomPrixSlug => _slugifier(nomPrix);
+
+  static String _slugifier(String texte) {
     const String avec = 'àâäáãéèêëíìîïóòôöõúùûüçñ';
     const String sans = 'aaaaaeeeeiiiiooooouuuucn';
     final StringBuffer sb = StringBuffer();
-    for (final int code in hippodrome.toLowerCase().runes) {
+    for (final int code in texte.toLowerCase().runes) {
       final String ch = String.fromCharCode(code);
       final int idx = avec.indexOf(ch);
       sb.write(idx >= 0 ? sans[idx] : ch);
