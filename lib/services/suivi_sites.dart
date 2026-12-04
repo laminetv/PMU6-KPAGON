@@ -9,6 +9,8 @@ const int nombreNumeros = 6;
 
 const int lotTaille = 4;
 
+const int nombreSitesSynthese = 7;
+
 int numeroCourseVigueur(InfosJour i) {
   final InfoCourse? c1 = i.course1;
   final InfoCourse? c2 = i.course2;
@@ -53,10 +55,28 @@ class SuiviSites extends ChangeNotifier {
   int complets(int n) =>
       _etats.values.where((e) => _liste(e, n).length >= nombreNumeros).length;
 
-  Iterable<MapEntry<String, _EtatLecture>> _participants(int n) {
-    return _etats.entries.where((e) =>
-        PointsSites.instance.estRetenu(e.key) &&
-        _liste(e.value, n).length >= nombreNumeros);
+  // Sites qui ont répondu avec 6 numéros, plafonnés à 7 :
+  // les 7 qui ont le plus de points, sinon les 7 premiers dans l'ordre de la liste
+  List<MapEntry<String, _EtatLecture>> _participants(int n) {
+    final List<MapEntry<String, _EtatLecture>> repondus = _etats.entries
+        .where((e) =>
+            PointsSites.instance.estRetenu(e.key) &&
+            _liste(e.value, n).length >= nombreNumeros)
+        .toList();
+
+    final Map<String, int> ordre = {
+      for (int i = 0; i < lecteurs.length; i++) lecteurs[i].nomSite: i,
+    };
+
+    repondus.sort((a, b) {
+      final int parPoints = PointsSites.instance
+          .points(b.key)
+          .compareTo(PointsSites.instance.points(a.key));
+      if (parPoints != 0) return parPoints;
+      return (ordre[a.key] ?? 0).compareTo(ordre[b.key] ?? 0);
+    });
+
+    return repondus.take(nombreSitesSynthese).toList();
   }
 
   Map<int, int> comptes(int n) {
@@ -106,7 +126,7 @@ class SuiviSites extends ChangeNotifier {
   }
 
   String? syntheseProvisoire(int n) {
-    if (complets(n) < 2) return null;
+    if (_participants(n).isEmpty) return null;
     final List<int> ordre = classement(n);
     return 'Provisoire : ${ordre.take(6).join(' · ')}';
   }
@@ -145,16 +165,6 @@ class SuiviSites extends ChangeNotifier {
     try {
       List<LecteurPronostic> aLire = List.of(lecteurs);
       for (int tour = 1; tour <= 3 && aLire.isNotEmpty && !_arrete; tour++) {
-        if (tour > 1) {
-          for (int s = 60; s > 0 && !_arrete; s--) {
-            _statut =
-                'Tour $tour/3 dans $s s · ${complets(n)} sur $total complets';
-            _prevenir();
-            await Future<void>.delayed(const Duration(seconds: 1));
-          }
-          if (_arrete) break;
-        }
-
         final List<LecteurPronostic> manquants = [];
         for (int k = 0; k < aLire.length && !_arrete; k += lotTaille) {
           final List<LecteurPronostic> lot =
@@ -179,7 +189,6 @@ class SuiviSites extends ChangeNotifier {
     }
   }
 
-  // Un site déjà complet pour toutes les courses à lire est sauté
   bool _dejaComplet(_EtatLecture e, bool lire1, bool lire2) {
     if (lire1 && e.c1.length < nombreNumeros) return false;
     if (lire2 && e.c2.length < nombreNumeros) return false;
