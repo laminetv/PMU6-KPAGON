@@ -3,26 +3,29 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'lecteur_site.dart';
 
-// Points des sites : pour chaque course terminée, on compte combien de chevaux
-// pronostiqués par le site sont présents dans l'arrivée. Cycle de 14 jours.
 class PointsSites extends ChangeNotifier {
   PointsSites._();
 
   static final PointsSites instance = PointsSites._();
 
-  static const String _cle = 'points_v1';
-  static const int _joursCycle = 14;
+  static const String _cle = 'points_v2';
+  static const int _coursesCycle = 40;
+  static const int _nombreRetenus = 7;
 
-  DateTime _debut = DateTime.now();
   final Map<String, int> _points = {};
-  // Clé « jour|référence|site » -> 6 numéros pronostiqués pour cette course
   final Map<String, List<int>> _pronos = {};
-  // « jour|référence » déjà comptées : évite un double comptage
   final Set<String> _comptees = {};
-  // Vrai une fois les données sauvegardées relues : tant que ce n'est pas le cas, rien n'est écrit
+  final Set<String> _sitesVus = {};
+  int _nbCourses = 0;
+  List<String>? _retenus;
   bool _charge = false;
 
   int points(String site) => _points[site] ?? 0;
+
+  bool estRetenu(String site) {
+    if (_retenus == null || _sitesVus.length <= _nombreRetenus) return true;
+    return _retenus!.contains(site);
+  }
 
   Future<void> charger() async {
     try {
@@ -30,7 +33,6 @@ class PointsSites extends ChangeNotifier {
       final String? brut = prefs.getString(_cle);
       if (brut != null) {
         final Map<String, dynamic> m = jsonDecode(brut) as Map<String, dynamic>;
-        _debut = DateTime.parse(m['debut'] as String);
         _points
           ..clear()
           ..addAll(Map<String, int>.from(m['points'] as Map));
@@ -41,33 +43,26 @@ class PointsSites extends ChangeNotifier {
         _comptees
           ..clear()
           ..addAll(List<String>.from(m['comptees'] as List));
+        _sitesVus
+          ..clear()
+          ..addAll(List<String>.from(m['sitesVus'] as List));
+        _nbCourses = m['nbCourses'] as int? ?? 0;
+        final dynamic r = m['retenus'];
+        _retenus = r == null ? null : List<String>.from(r as List);
       }
-    } catch (_) {
-      // Données illisibles : on repart de zéro
-    }
+    } catch (_) {}
     _charge = true;
-    verifierCycle();
     notifyListeners();
   }
 
-  // Remet les points à zéro au bout de 14 jours
-  void verifierCycle() {
-    if (DateTime.now().difference(_debut).inDays < _joursCycle) return;
-    _points.clear();
-    _debut = DateTime.now();
-    _sauver();
-    notifyListeners();
-  }
-
-  // Appelé à chaque lecture d'un site qui a 6 numéros : la dernière lecture avant l'arrivée compte
   Future<void> enregistrerProno(
       String reference, String site, List<int> numeros) async {
     if (reference.isEmpty || numeros.length < 6) return;
+    _sitesVus.add(site);
     _pronos['${dateDuJour()}|$reference|$site'] = numeros.take(6).toList();
     await _sauver();
   }
 
-  // Appelé quand une arrivée est connue : compte les numéros présents dans l'arrivée
   Future<void> compterArrivees(InfosJour infos) async {
     if (!_charge) return;
     final String jour = dateDuJour();
@@ -76,26 +71,61 @@ class PointsSites extends ChangeNotifier {
       if (c == null || !c.terminee || c.reference.isEmpty) continue;
       final String ref = '$jour|${c.reference}';
       if (_comptees.contains(ref)) continue;
-      final List<int> arrivee = c.arrivee;
+      final List<int> arrivee6 = c.arrivee.take(6).toList();
       final String prefixe = '$ref|';
       final List<String> cles =
           _pronos.keys.where((k) => k.startsWith(prefixe)).toList();
       for (final String cle in cles) {
         final String site = cle.substring(prefixe.length);
-        final int gagnes =
-            _pronos[cle]!.where((n) => arrivee.contains(n)).length;
+        final int gagnes = _pointsPour(_pronos[cle]!, arrivee6);
         _points[site] = (_points[site] ?? 0) + gagnes;
         _pronos.remove(cle);
       }
       _comptees.add(ref);
-      // Les pronostics des autres jours ne servent plus
+      _nbCourses++;
       _pronos.removeWhere((k, _) => !k.startsWith('$jour|'));
+      if (_nbCourses >= _coursesCycle) _clore();
       change = true;
     }
     if (change) {
       await _sauver();
       notifyListeners();
     }
+  }
+
+  static int _pointsPour(List<int> prono, List<int> arrivee6) {
+    final List<int> top3 = arrivee6.take(3).toList();
+    final List<int> dans6 =
+        prono.where((n) => arrivee6.contains(n)).toList();
+    int total = 0;
+    for (final int n in dans6) {
+      if (top3.contains(n) && dans6.length >= 2) {
+        total += 2;
+      } else {
+        total += 1;
+      }
+    }
+    return total;
+  }
+
+  void _clore() {
+    final List<String> vus = _sitesVus.toList();
+    if (vus.length <= _nombreRetenus) {
+      _retenus = vus;
+    } else {
+      final Set<String> anciens = (_retenus ?? const <String>[]).toSet();
+      vus.sort((a, b) {
+        final int parPoints = (_points[b] ?? 0).compareTo(_points[a] ?? 0);
+        if (parPoints != 0) return parPoints;
+        final bool ancienA = anciens.contains(a);
+        final bool ancienB = anciens.contains(b);
+        if (ancienA != ancienB) return ancienA ? -1 : 1;
+        return a.compareTo(b);
+      });
+      _retenus = vus.take(_nombreRetenus).toList();
+    }
+    _points.clear();
+    _nbCourses = 0;
   }
 
   Future<void> _sauver() async {
@@ -105,14 +135,14 @@ class PointsSites extends ChangeNotifier {
       await prefs.setString(
         _cle,
         jsonEncode({
-          'debut': _debut.toIso8601String(),
           'points': _points,
           'pronos': _pronos,
           'comptees': _comptees.toList(),
+          'sitesVus': _sitesVus.toList(),
+          'nbCourses': _nbCourses,
+          'retenus': _retenus,
         }),
       );
-    } catch (_) {
-      // Sauvegarde impossible : les points restent en mémoire pour cette session
-    }
+    } catch (_) {}
   }
 }
