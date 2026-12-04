@@ -1,61 +1,27 @@
 import 'cible_lonaci.dart';
 
 class LocalisateurUrl {
+  static bool estRecherche(String url) => url.contains('html.duckduckgo.com');
+
   static List<String> candidatsPour(
     String nomSite,
     String adresseBase,
     CibleLonaci cible,
   ) {
     final String base = adresseBase.trim();
-    final String dom = _domaine(base);
-    final String domPropre = dom.replaceFirst(RegExp(r'^www\.'), '');
+    final String domaine = _domaine(base);
     final List<String> urls = [];
 
-    final String hippo = cible.hippodromeSlug;
-    final String prix = cible.nomPrixSlug;
+    if (domaine.isNotEmpty) {
+      final String ref = 'R${cible.reunion}C${cible.course}';
+      final String refLong = 'R${_deux(cible.reunion)}C${_deux(cible.course)}';
 
-    if (domPropre.contains('geny.com')) {
-      urls.add('https://geny.com/${cible.dateIso}-$hippo-pmu-$prix');
-      urls.add('https://geny.com');
-    } else if (domPropre.contains('boturfers.fr')) {
-      urls.add('https://boturfers.fr');
-    } else if (domPropre.contains('zeturf.fr')) {
-      urls.add('https://zeturf.fr');
-    } else if (domPropre.contains('canalturf.com')) {
-      urls.add('https://canalturf.com/${cible.dateIso}/$hippo/$prix');
-      urls.add('https://canalturf.com');
-    } else if (domPropre.contains('zone-turf.fr')) {
-      urls.add('https://zone-turf.fr');
-    } else if (domPropre.contains('turfomania.fr')) {
-      urls.add('https://turfomania.fr');
-    } else if (domPropre.contains('turfoo.fr')) {
-      urls.add('https://turfoo.fr');
-    } else if (domPropre.contains('equidia.fr')) {
-      urls.add('https://equidia.fr');
-    } else if (domPropre.contains('paris-turf.com')) {
-      urls.add('https://paris-turf.com');
-    } else if (domPropre.contains('turf-fr.com')) {
-      urls.add('https://turf-fr.com');
-    } else if (domPropre.contains('pronos.org')) {
-      urls.add('https://pronos.org');
-    } else if (domPropre.contains('prono-turf-gratuit.fr')) {
-      urls.add('https://prono-turf-gratuit.fr');
-    } else if (domPropre.contains('iturf.fr')) {
-      urls.add('https://iturf.fr');
-    } else if (domPropre.contains('tirage-gagnant.com')) {
-      urls.add('https://tirage-gagnant.com');
-    }
-
-    if (domPropre.isNotEmpty) {
-      final String reqPrix = Uri.encodeQueryComponent(
-        'site:$domPropre pronostic "${cible.nomPrix}" ${cible.hippodrome} ${cible.dateLettres}',
-      );
-      urls.add('https://html.duckduckgo.com/html/?q=$reqPrix');
-
-      final String reqQuinte = Uri.encodeQueryComponent(
-        'site:$domPropre pronostic quinté ${cible.nomPrix} ${cible.dateLettres}',
-      );
-      urls.add('https://html.duckduckgo.com/html/?q=$reqQuinte');
+      urls.add(_recherche(
+        'site:$domaine ("$ref" OR "$refLong") pronostic',
+      ));
+      urls.add(_recherche(
+        'site:$domaine pronostic "${cible.nomPrix}" ${cible.dateLettres}',
+      ));
     }
 
     if (base.isNotEmpty) {
@@ -65,12 +31,17 @@ class LocalisateurUrl {
     return urls.toSet().toList();
   }
 
-  static String _domaine(String url) {
-    try {
-      final String avecSchema = url.startsWith('http') ? url : 'https://$url';
-      return Uri.parse(avecSchema).host.toLowerCase();
-    } catch (_) {
-      return url.toLowerCase();
-    }
+  static String _recherche(String requete) {
+    return 'https://html.duckduckgo.com/html/?q=${Uri.encodeQueryComponent(requete)}';
+  }
+
+  static String _deux(int n) => n.toString().padLeft(2, '0');
+
+  static String _domaine(String adresse) {
+    if (adresse.isEmpty) return '';
+    final String avecSchema =
+        adresse.startsWith('http') ? adresse : 'https://$adresse';
+    final String hote = (Uri.tryParse(avecSchema)?.host ?? '').toLowerCase();
+    return hote.replaceFirst(RegExp(r'^www\.'), '');
   }
 }
