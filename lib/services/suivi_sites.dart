@@ -179,6 +179,13 @@ class SuiviSites extends ChangeNotifier {
     }
   }
 
+  // Un site déjà complet pour toutes les courses à lire est sauté
+  bool _dejaComplet(_EtatLecture e, bool lire1, bool lire2) {
+    if (lire1 && e.c1.length < nombreNumeros) return false;
+    if (lire2 && e.c2.length < nombreNumeros) return false;
+    return true;
+  }
+
   Future<bool> _lireUn(
       LecteurPronostic l, InfosJour infos, DateTime date) async {
     final _EtatLecture e = _etats[l.nomSite]!;
@@ -187,6 +194,8 @@ class SuiviSites extends ChangeNotifier {
     final bool lire1 = c1 != null && !c1.terminee;
     final bool lire2 = c2 != null && !c2.terminee;
     if (!lire1 && !lire2) return true;
+
+    if (_dejaComplet(e, lire1, lire2)) return true;
 
     final String adresse = adresseDe(l.nomSite);
     final EtatSite avant = e.etat;
