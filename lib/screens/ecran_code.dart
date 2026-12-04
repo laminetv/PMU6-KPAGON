@@ -12,6 +12,8 @@ class CodeAcces {
   CodeAcces._();
 
   static const String _cle = 'code_acces_v1';
+  static const String _cleHeure = 'dernier_deverrouillage_v1';
+  static const Duration _duree = Duration(hours: 7);
   static bool deverrouille = false;
 
   static String _empreinte(String code) =>
@@ -30,6 +32,20 @@ class CodeAcces {
   static Future<bool> verifier(String code) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     return prefs.getString(_cle) == _empreinte(code);
+  }
+
+  static Future<void> memoriserDeverrouillage() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_cleHeure, DateTime.now().millisecondsSinceEpoch);
+  }
+
+  static Future<bool> deverrouilleRecemment() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final int? t = prefs.getInt(_cleHeure);
+    if (t == null) return false;
+    final Duration ecart =
+        DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(t));
+    return !ecart.isNegative && ecart < _duree;
   }
 }
 
@@ -91,8 +107,10 @@ class _EcranCodeState extends State<EcranCode> {
     setState(() => _message = 'Code incorrect. Essai $_echecs sur 3.');
   }
 
-  void _ouvrirAccueil() {
+  Future<void> _ouvrirAccueil() async {
     CodeAcces.deverrouille = true;
+    await CodeAcces.memoriserDeverrouillage();
+    if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => const AccueilScreen()),
     );
@@ -114,7 +132,7 @@ class _EcranCodeState extends State<EcranCode> {
         } else if (code == _premier) {
           await CodeAcces.enregistrer(code);
           if (!mounted) return;
-          _ouvrirAccueil();
+          await _ouvrirAccueil();
         } else {
           setState(() {
             _phase = 0;
@@ -127,7 +145,7 @@ class _EcranCodeState extends State<EcranCode> {
       case ModeCode.verrou:
         if (await CodeAcces.verifier(code)) {
           if (!mounted) return;
-          _ouvrirAccueil();
+          await _ouvrirAccueil();
         } else {
           _echec();
         }
