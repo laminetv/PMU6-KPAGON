@@ -12,6 +12,10 @@ class LocalisateurUrl {
     final String domaine = _domaine(base);
     final List<String> urls = [];
 
+    if (domaine.contains('equidia.fr')) {
+      urls.add('https://www.equidia.fr/pronostics');
+    }
+
     if (domaine.isNotEmpty) {
       final String ref = 'R${cible.reunion}C${cible.course}';
       final String refLong = 'R${_deux(cible.reunion)}C${_deux(cible.course)}';
