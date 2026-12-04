@@ -4,7 +4,7 @@ import '../data/sites_par_defaut.dart';
 import '../models/site.dart';
 
 class StockageSites {
-  static const String _cle = 'sites_v1';
+  static const String _cle = 'sites_v2';
 
   static Future<List<Site>> charger() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
