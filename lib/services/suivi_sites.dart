@@ -7,10 +7,8 @@ import 'points_sites.dart';
 
 const int nombreNumeros = 6;
 
-// Nombre de sites lus en parallèle (les navigateurs invisibles restent un par un)
 const int lotTaille = 4;
 
-// Numéro de la course en vigueur : la 1re tant qu'elle n'est pas terminée, sinon la 2e
 int numeroCourseVigueur(InfosJour i) {
   final InfoCourse? c1 = i.course1;
   final InfoCourse? c2 = i.course2;
@@ -42,7 +40,6 @@ class SuiviSites extends ChangeNotifier {
   bool _arrete = false;
   String _statut = '';
 
-  // Appelé après chaque site lu, pour que la dernière minute se mette à jour tout de suite
   void Function()? surLecture;
 
   int get total => _etats.length;
@@ -53,50 +50,61 @@ class SuiviSites extends ChangeNotifier {
 
   List<int> _liste(_EtatLecture e, int n) => n == 1 ? e.c1 : e.c2;
 
-  // Nombre de sites qui ont 6 numéros pour la course n
   int complets(int n) =>
       _etats.values.where((e) => _liste(e, n).length >= nombreNumeros).length;
 
-  // Nombre de sites qui citent chaque numéro, pour la course n
+  Iterable<MapEntry<String, _EtatLecture>> _participants(int n) {
+    return _etats.entries.where((e) =>
+        PointsSites.instance.estRetenu(e.key) &&
+        _liste(e.value, n).length >= nombreNumeros);
+  }
+
   Map<int, int> comptes(int n) {
     final Map<int, int> resultat = {};
-    for (final _EtatLecture e in _etats.values) {
-      if (_liste(e, n).length < nombreNumeros) continue;
-      for (final int num in _liste(e, n)) {
+    for (final MapEntry<String, _EtatLecture> e in _participants(n)) {
+      for (final int num in _liste(e.value, n)) {
         resultat[num] = (resultat[num] ?? 0) + 1;
       }
     }
     return resultat;
   }
 
-  // Somme des rangs de chaque numéro chez les sites qui le citent (1 = en tête).
-  // Plus la somme est petite, plus le numéro est en tête des pronostics.
   Map<int, int> rangs(int n) {
     final Map<int, int> resultat = {};
-    for (final _EtatLecture e in _etats.values) {
-      final List<int> liste = _liste(e, n);
-      if (liste.length < nombreNumeros) continue;
-      for (int i = 0; i < liste.length; i++) {
+    for (final MapEntry<String, _EtatLecture> e in _participants(n)) {
+      final List<int> liste = _liste(e.value, n);
+      for (int i = 0; i < nombreNumeros; i++) {
         resultat[liste[i]] = (resultat[liste[i]] ?? 0) + i + 1;
       }
     }
     return resultat;
   }
 
-  // Ordre d'importance : nombre de sites, puis somme des rangs (plus petite = mieux)
+  Map<int, int> scores(int n) {
+    final Map<int, int> resultat = {};
+    for (final MapEntry<String, _EtatLecture> e in _participants(n)) {
+      final List<int> liste = _liste(e.value, n);
+      for (int i = 0; i < nombreNumeros; i++) {
+        resultat[liste[i]] =
+            (resultat[liste[i]] ?? 0) + (nombreNumeros - i);
+      }
+    }
+    return resultat;
+  }
+
   List<int> classement(int n) {
+    final Map<int, int> s = scores(n);
     final Map<int, int> c = comptes(n);
-    final Map<int, int> r = rangs(n);
-    return c.keys.toList()
+    return s.keys.toList()
       ..sort((a, b) {
+        final int parScore = s[b]!.compareTo(s[a]!);
+        if (parScore != 0) return parScore;
         final int parCompte = c[b]!.compareTo(c[a]!);
         if (parCompte != 0) return parCompte;
-        final int parRang = (r[a] ?? 0).compareTo(r[b] ?? 0);
-        return parRang != 0 ? parRang : a.compareTo(b);
+        return a.compareTo(b);
       });
   }
 
-  // Synthèse provisoire affichée dans la fenêtre des sites pendant le passage
   String? syntheseProvisoire(int n) {
     if (complets(n) < 2) return null;
     final List<int> ordre = classement(n);
@@ -128,8 +136,6 @@ class SuiviSites extends ChangeNotifier {
     return 'lu à ${d.hour}h${deux(d.minute)}';
   }
 
-  // Jusqu'à 3 tours. Au premier tour, tous les sites sont lus, par lots de 4.
-  // Les tours suivants ne reprennent que les sites incomplets, une minute après.
   Future<void> lancer(InfosJour infos) async {
     if (_enCours) return;
     _enCours = true;
@@ -173,8 +179,6 @@ class SuiviSites extends ChangeNotifier {
     }
   }
 
-  // Lit un site pour les courses non terminées.
-  // Renvoie true si toutes les courses lues ont 6 numéros.
   Future<bool> _lireUn(
       LecteurPronostic l, InfosJour infos, DateTime date) async {
     final _EtatLecture e = _etats[l.nomSite]!;
