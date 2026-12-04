@@ -22,7 +22,9 @@ enum EtatDM { repos, travail, changement }
 //    Ce sont des bases (1, 2 et 3 numéros), prises parmi les sites qui ont
 //    répondu à l'heure du moment. Un numéro non-partant ou disqualifié
 //    n'entre plus dans ces bases ;
-// 4. après l'arrivée de la course 1, la course 2 prend le relais.
+// 4. après l'arrivée de la course 1, la course 2 prend le relais ;
+// 5. sites qui publient tard : relus en boucle courte (toutes les 2 minutes)
+//    entre 20 et 5 minutes avant le départ, sans relancer tous les sites.
 class Planificateur extends ChangeNotifier {
   Planificateur(this.lecteur, this.suivi) {
     suivi.surLecture = _surSiteLu;
@@ -67,6 +69,7 @@ class Planificateur extends ChangeNotifier {
   Timer? _minuteurDepart;
   Timer? _minuteurPeriode;
   Timer? _minuteurDM;
+  Timer? _minuteurTardif;
   bool _arrete = false;
   String _jour = '';
   bool _charge = false;
@@ -84,6 +87,13 @@ class Planificateur extends ChangeNotifier {
 
   // Moments de la dernière minute, en minutes avant le départ
   static const List<int> _minutesDM = [45, 30, 15];
+
+  // Sites qui publient tard : nom exact tel qu'il figure dans la liste des sites
+  static const Set<String> _sitesTardifs = {'Equidia'};
+  // Fenêtre de la boucle courte : de 20 minutes à 5 minutes avant le départ
+  static const int _tardifDebutMin = 20;
+  static const int _tardifFinMin = 5;
+  static const Duration _tardifIntervalle = Duration(minutes: 2);
 
   List<List<int>> ligne(String cle) => _lignes[cle] ?? const [];
 
@@ -282,6 +292,7 @@ class Planificateur extends ChangeNotifier {
     _surveillerResultat();
     _programmerPeriodes();
     _programmerDM();
+    _programmerTardifs();
     _sauver();
   }
 
@@ -561,6 +572,7 @@ class Planificateur extends ChangeNotifier {
     enCours = false;
     _prevenir();
     _programmerDM();
+    _programmerTardifs();
     _sauver();
   }
 
@@ -586,6 +598,62 @@ class Planificateur extends ChangeNotifier {
       }
     }
     return true;
+  }
+
+  // Boucle courte pour les sites qui publient tard : démarre 20 minutes avant le départ,
+  // relit toutes les 2 minutes, et s'arrête 5 minutes avant le départ
+  void _programmerTardifs() {
+    if (_arrete) return;
+    if (_minuteurTardif?.isActive ?? false) return;
+    final InfosJour? i = infos;
+    if (i == null) return;
+    final int n = numeroCourseVigueur(i);
+    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
+    if (c == null || c.terminee) return;
+
+    final DateTime maintenant = DateTime.now();
+    final DateTime? d = CalendrierLectures.depart(c, maintenant);
+    if (d == null) return;
+
+    final DateTime debut = d.subtract(const Duration(minutes: _tardifDebutMin));
+    final DateTime fin = d.subtract(const Duration(minutes: _tardifFinMin));
+    if (!maintenant.isBefore(fin)) return;
+
+    final Duration attente =
+        debut.isAfter(maintenant) ? debut.difference(maintenant) : Duration.zero;
+
+    _minuteurTardif = Timer(attente, () {
+      if (_arrete) return;
+      _relireTardifs(n);
+      _minuteurTardif = Timer.periodic(_tardifIntervalle, (t) {
+        if (_arrete || !DateTime.now().isBefore(fin)) {
+          t.cancel();
+          return;
+        }
+        _relireTardifs(n);
+      });
+    });
+  }
+
+  // Relit les sites tardifs, puis met à jour les périodes dues et la dernière minute
+  Future<void> _relireTardifs(int n) async {
+    if (_arrete || _sitesEnCours) return;
+    final InfosJour? i = infos;
+    if (i == null) return;
+
+    _sitesEnCours = true;
+    _prevenir();
+    try {
+      await suivi.relireSeuls(i, _sitesTardifs);
+    } finally {
+      _sitesEnCours = false;
+    }
+    if (_arrete) return;
+
+    _finPassage();
+    _majDM(n);
+    _prevenir();
+    _sauver();
   }
 
   DateTime _suivante(bool lonaciOk) {
@@ -648,6 +716,7 @@ class Planificateur extends ChangeNotifier {
     _surveillerResultat();
     _programmerPeriodes();
     _programmerDM();
+    _programmerTardifs();
     _sauver();
   }
 
@@ -684,6 +753,7 @@ class Planificateur extends ChangeNotifier {
     _minuteurPeriode?.cancel();
     _minuteurDM?.cancel();
     _minuteurChangementDM?.cancel();
+    _minuteurTardif?.cancel();
     super.dispose();
   }
 }
