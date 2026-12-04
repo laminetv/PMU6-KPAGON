@@ -2,6 +2,11 @@ import '../services/lecteur_pronostic.dart';
 import 'cible_lonaci.dart';
 
 class ExtracteurIntelligent {
+  static final RegExp _motifRef =
+      RegExp(r'\bR\s*(\d{1,2})\s*C\s*(\d{1,2})\b', caseSensitive: false);
+
+  static final RegExp _seulNombre = RegExp(r'^\d{1,2}$');
+
   static List<int> extraire(
     String textePage,
     String htmlPage,
@@ -18,6 +23,9 @@ class ExtracteurIntelligent {
       final List<int> parCotes = _extraireParCotes(htmlPage, cible);
       if (parCotes.length >= 6) return parCotes.take(6).toList();
     }
+
+    final List<int> parBloc = _extraireParBloc(textePage, cible);
+    if (parBloc.length >= 6) return parBloc.take(6).toList();
 
     final List<int> parProno = _extraireSuitePronostic(textePage, cible);
     if (parProno.length >= 6) return parProno.take(6).toList();
@@ -46,14 +54,39 @@ class ExtracteurIntelligent {
     final bool aHippo = hippo.length >= 3 && norm.contains(hippo);
     final bool aPrix = prix.length >= 5 && norm.contains(prix);
 
-    // Le nom exact du prix LONACI (ex: "prix aglaja" ou "prix de la bastide") est la preuve la plus sûre
     if (aPrix) return true;
     if (aRef && aHippo) return true;
-    // Le Quinté+ peut être R1C4, R1C1, etc. (souvent en Réunion 1)
     if (cible.reunion == 1 && aHippo && norm.contains('quinte')) {
       return true;
     }
     return false;
+  }
+
+  // Lit uniquement le bloc qui suit la référence exacte (ex. R1C4), jusqu'à la référence suivante.
+  // Les numéros pris sont les nombres seuls sur leur ligne, dans l'ordre d'affichage.
+  static List<int> _extraireParBloc(String texte, CibleLonaci cible) {
+    final List<RegExpMatch> refs = _motifRef.allMatches(texte).toList();
+
+    for (int i = 0; i < refs.length; i++) {
+      final RegExpMatch m = refs[i];
+      final int r = int.parse(m.group(1)!);
+      final int c = int.parse(m.group(2)!);
+      if (r != cible.reunion || c != cible.course) continue;
+
+      final int fin = i + 1 < refs.length ? refs[i + 1].start : texte.length;
+      final String bloc = texte.substring(m.end, fin);
+
+      final List<int> nums = [];
+      for (final String ligne in bloc.split('\n')) {
+        final String l = ligne.trim();
+        if (!_seulNombre.hasMatch(l)) continue;
+        final int n = int.parse(l);
+        if (!_numeroValide(n, cible)) continue;
+        if (!nums.contains(n)) nums.add(n);
+        if (nums.length >= 6) return nums;
+      }
+    }
+    return const [];
   }
 
   static List<int> _extraireParCotes(String html, CibleLonaci cible) {
