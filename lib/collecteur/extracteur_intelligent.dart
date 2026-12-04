@@ -33,21 +33,27 @@ class ExtracteurIntelligent {
   static bool _correspondCourse(String texte, CibleLonaci cible) {
     final String norm = normaliser(texte);
     final String ref = cible.reference.toLowerCase();
+    final String rcEspace = 'r${cible.reunion} c${cible.course}';
     final String rcLong = 'reunion ${cible.reunion} course ${cible.course}';
-    final String hippo = normaliser(cible.hippodrome);
+    final String hippo = normaliser(cible.hippodrome)
+        .replaceAll('paris-', '')
+        .replaceAll('paris ', '');
     final String prix = normaliser(cible.nomPrix);
 
     final bool aRef = norm.replaceAll(' ', '').contains(ref) ||
+        norm.contains(rcEspace) ||
         norm.contains(rcLong);
-    final bool aHippo = hippo.length >= 4 && norm.contains(hippo);
-    final bool aPrix = prix.length >= 6 && norm.contains(prix);
+    final bool aHippo = hippo.length >= 3 && norm.contains(hippo);
+    final bool aPrix = prix.length >= 5 && norm.contains(prix);
 
+    // Le nom exact du prix LONACI (ex: "prix aglaja" ou "prix de la bastide") est la preuve la plus sûre
     if (aPrix) return true;
     if (aRef && aHippo) return true;
-    if (cible.reunion == 1 && cible.course == 1 && aHippo && norm.contains('quinte')) {
+    // Le Quinté+ peut être R1C4, R1C1, etc. (souvent en Réunion 1)
+    if (cible.reunion == 1 && aHippo && norm.contains('quinte')) {
       return true;
     }
-    return aRef || aHippo;
+    return false;
   }
 
   static List<int> _extraireParCotes(String html, CibleLonaci cible) {
@@ -92,6 +98,7 @@ class ExtracteurIntelligent {
       'base',
       'conseil',
       'quinte',
+      normaliser(cible.nomPrix),
     ];
 
     final List<String> lignes = texte.split('\n');
@@ -99,9 +106,10 @@ class ExtracteurIntelligent {
 
     for (int i = 0; i < lignes.length; i++) {
       final String norm = normaliser(lignes[i]);
-      if (motsCles.any((m) => norm.contains(m))) {
+      if (motsCles.any((m) => m.isNotEmpty && norm.contains(m))) {
+        final int debut = (i - 1 >= 0) ? i - 1 : 0;
         final int fin = (i + 6 < lignes.length) ? i + 6 : lignes.length;
-        zonesPrioritaires.add(lignes.sublist(i, fin).join(' '));
+        zonesPrioritaires.add(lignes.sublist(debut, fin).join(' '));
       }
     }
 
