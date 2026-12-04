@@ -189,6 +189,16 @@ class SuiviSites extends ChangeNotifier {
     }
   }
 
+  // Relit seulement les sites nommés (ceux qui publient tard), sans passage complet
+  Future<void> relireSeuls(InfosJour infos, Set<String> noms) async {
+    final List<LecteurPronostic> cibles =
+        lecteurs.where((l) => noms.contains(l.nomSite)).toList();
+    if (cibles.isEmpty) return;
+    final DateTime date = DateTime.now();
+    await Future.wait(cibles.map((l) => _lireUn(l, infos, date)));
+    _prevenir();
+  }
+
   bool _dejaComplet(_EtatLecture e, bool lire1, bool lire2) {
     if (lire1 && e.c1.length < nombreNumeros) return false;
     if (lire2 && e.c2.length < nombreNumeros) return false;
