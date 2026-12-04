@@ -2,10 +2,6 @@ import 'dart:async';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'lecteur_site.dart';
 
-// Lit pmu.lonacionline.ci avec un navigateur invisible.
-// Ne garde que la Nationale 1 et la Nationale 2.
-// Course à venir : « Attelé-2700m-18 Partants ».
-// Course terminée : « Rouge à l'arrivée 12-10-11-6-2 » ou « Fin de course ».
 class LecteurLonacionline implements LecteurSite {
   static const String _adresse = 'https://pmu.lonacionline.ci/mobile/#/home';
 
@@ -81,8 +77,7 @@ class LecteurLonacionline implements LecteurSite {
             .firstMatch(texte)
             ?.start;
 
-    InfoCourse? course1;
-    InfoCourse? course2;
+    final List<InfoCourse> trouvees = [];
 
     for (int i = 0; i < titres.length; i++) {
       final String? numero = titres[i].group(1);
@@ -95,14 +90,21 @@ class LecteurLonacionline implements LecteurSite {
 
       final InfoCourse? course =
           _lireBloc(texte.substring(titres[i].end, fin));
-      if (numero == '1') {
-        course1 ??= course;
-      } else {
-        course2 ??= course;
-      }
+      if (course != null) trouvees.add(course);
     }
 
-    return InfosJour(course1: course1, course2: course2);
+    trouvees.sort((a, b) => _minutes(a.heure).compareTo(_minutes(b.heure)));
+
+    return InfosJour(
+      course1: trouvees.isNotEmpty ? trouvees[0] : null,
+      course2: trouvees.length > 1 ? trouvees[1] : null,
+    );
+  }
+
+  int _minutes(String heure) {
+    final RegExpMatch? m = RegExp(r'(\d{1,2})h(\d{2})').firstMatch(heure);
+    if (m == null) return 9999;
+    return int.parse(m.group(1)!) * 60 + int.parse(m.group(2)!);
   }
 
   InfoCourse? _lireBloc(String texteBrut) {
@@ -133,7 +135,6 @@ class LecteurLonacionline implements LecteurSite {
       }
     }
 
-    // Non-partants et disqualifiés annoncés dans le bloc (repérage provisoire)
     final Set<int> exclus = {};
     for (final RegExp motif in [
       RegExp(r'(\d{1,2})\s*(?:-|:|\.)?\s*non\s*partant', caseSensitive: false),
