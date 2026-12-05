@@ -522,13 +522,13 @@ class _AccueilScreenState extends State<AccueilScreen>
                                 horizontal: 4, vertical: 6),
                             enfant: Row(
                               children: [
-                                IconButton(
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(
-                                      minWidth: 28, minHeight: 28),
-                                  icon: const Icon(Icons.menu_book_outlined,
-                                      color: AppColors.texte, size: 20),
-                                  onPressed: _ouvrirHistorique,
+                                GestureDetector(
+                                  onLongPress: _ouvrirHistorique,
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(4),
+                                    child: Icon(Icons.menu_book_outlined,
+                                        color: AppColors.texte, size: 20),
+                                  ),
                                 ),
                                 const SizedBox(width: 4),
                                 Expanded(
