@@ -20,19 +20,31 @@ class ExtracteurIntelligent {
     }
 
     if (modeCotes) {
-      final List<int> parCotes = _extraireParCotes(htmlPage, cible);
-      if (parCotes.length >= 6) return parCotes.take(6).toList();
+      final List<int> parCotes = _extraireParCotes(htmlPage, textePage, cible);
+      if (parCotes.length >= 6) return parCotes.take(8).toList();
     }
 
     final List<int> parBloc = _extraireParBloc(textePage, cible);
-    if (parBloc.length >= 6) return parBloc.take(6).toList();
+    if (parBloc.length >= 6) return parBloc.take(8).toList();
 
-    final List<int> parProno = _extraireSuitePronostic(textePage, cible);
-    if (parProno.length >= 6) return parProno.take(6).toList();
+    final List<int> parProno =
+        _extraireSuitePronostic(textePage, cible, minLongueur: 6);
+    if (parProno.length >= 6) return parProno.take(8).toList();
 
     if (!modeCotes) {
-      final List<int> secoursCotes = _extraireParCotes(htmlPage, cible);
-      if (secoursCotes.length >= 6) return secoursCotes.take(6).toList();
+      final List<int> secoursCotes =
+          _extraireParCotes(htmlPage, textePage, cible);
+      if (secoursCotes.length >= 6) return secoursCotes.take(8).toList();
+    }
+
+    final List<int> pronoCourt =
+        _extraireSuitePronostic(textePage, cible, minLongueur: 3);
+    if (pronoCourt.length >= 3) return pronoCourt;
+
+    if (modeCotes) {
+      final List<int> cotesCourtes =
+          _extraireParCotes(htmlPage, textePage, cible);
+      if (cotesCourtes.length >= 3) return cotesCourtes;
     }
 
     return const [];
@@ -41,6 +53,8 @@ class ExtracteurIntelligent {
   static bool _correspondCourse(String texte, CibleLonaci cible) {
     final String norm = normaliser(texte);
     final String ref = cible.reference.toLowerCase();
+    final String refZero =
+        'r${cible.reunion.toString().padLeft(2, '0')}c${cible.course.toString().padLeft(2, '0')}';
     final String rcEspace = 'r${cible.reunion} c${cible.course}';
     final String rcLong = 'reunion ${cible.reunion} course ${cible.course}';
     final String hippo = normaliser(cible.hippodrome)
@@ -49,6 +63,7 @@ class ExtracteurIntelligent {
     final String prix = normaliser(cible.nomPrix);
 
     final bool aRef = norm.replaceAll(' ', '').contains(ref) ||
+        norm.replaceAll(' ', '').contains(refZero) ||
         norm.contains(rcEspace) ||
         norm.contains(rcLong);
     final bool aHippo = hippo.length >= 3 && norm.contains(hippo);
@@ -56,14 +71,18 @@ class ExtracteurIntelligent {
 
     if (aPrix) return true;
     if (aRef && aHippo) return true;
+    if (aRef &&
+        (norm.contains('pronostic') ||
+            norm.contains('quinte') ||
+            norm.contains('cote'))) {
+      return true;
+    }
     if (cible.reunion == 1 && aHippo && norm.contains('quinte')) {
       return true;
     }
     return false;
   }
 
-  // Lit uniquement le bloc qui suit la référence exacte (ex. R1C4), jusqu'à la référence suivante.
-  // Les numéros pris sont les nombres seuls sur leur ligne, dans l'ordre d'affichage.
   static List<int> _extraireParBloc(String texte, CibleLonaci cible) {
     final List<RegExpMatch> refs = _motifRef.allMatches(texte).toList();
 
@@ -83,13 +102,17 @@ class ExtracteurIntelligent {
         final int n = int.parse(l);
         if (!_numeroValide(n, cible)) continue;
         if (!nums.contains(n)) nums.add(n);
-        if (nums.length >= 6) return nums;
+        if (nums.length >= 8) return nums;
       }
     }
     return const [];
   }
 
-  static List<int> _extraireParCotes(String html, CibleLonaci cible) {
+  static List<int> _extraireParCotes(
+    String html,
+    String texte,
+    CibleLonaci cible,
+  ) {
     final RegExp decimal = RegExp(r'^\d{1,3}[.,]\d{1,2}$');
     final Map<int, double> cotes = {};
 
@@ -104,7 +127,7 @@ class ExtracteurIntelligent {
         final String cell = ligne[i].trim();
         if (decimal.hasMatch(cell)) {
           final double? val = lireNombre(cell, exact: true);
-          if (val != null && val >= 1.0 && val < 500.0) {
+          if (val != null && val >= 1.1 && val < 500.0) {
             coteTrouvee = val;
             break;
           }
@@ -115,13 +138,49 @@ class ExtracteurIntelligent {
       }
     }
 
-    if (cotes.length < 6) return const [];
+    if (cotes.length < 4) {
+      final List<String> lignes = texte
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => l.isNotEmpty)
+          .toList();
+
+      for (int i = 0; i < lignes.length; i++) {
+        final String l = lignes[i];
+        if (!_seulNombre.hasMatch(l)) continue;
+        final int? num = int.tryParse(l);
+        if (!_numeroValide(num, cible) || cotes.containsKey(num)) continue;
+
+        final int limite = (i + 6 < lignes.length) ? i + 6 : lignes.length;
+        for (int j = i + 1; j < limite; j++) {
+          final String suiv = lignes[j];
+          if (_seulNombre.hasMatch(suiv)) break;
+          if (normaliser(suiv).contains('non partant') || suiv == 'NP') break;
+
+          final RegExpMatch? mCote =
+              RegExp(r'\b(\d{1,3}[.,]\d{1,2})\b').firstMatch(suiv);
+          if (mCote != null) {
+            final double? val = lireNombre(mCote.group(1)!, exact: true);
+            if (val != null && val >= 1.1 && val < 500.0) {
+              cotes[num!] = val;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    if (cotes.length < 3) return const [];
     final List<MapEntry<int, double>> tries = cotes.entries.toList()
       ..sort((a, b) => a.value.compareTo(b.value));
-    return tries.take(6).map((e) => e.key).toList();
+    return tries.take(8).map((e) => e.key).toList();
   }
 
-  static List<int> _extraireSuitePronostic(String texte, CibleLonaci cible) {
+  static List<int> _extraireSuitePronostic(
+    String texte,
+    CibleLonaci cible, {
+    int minLongueur = 6,
+  }) {
     final List<String> motsCles = [
       'pronostic',
       'notre selection',
@@ -147,22 +206,30 @@ class ExtracteurIntelligent {
     }
 
     for (final String zone in zonesPrioritaires) {
-      final List<int> nums = _chercherSequence(zone, cible);
-      if (nums.length >= 6) return nums.take(6).toList();
+      final List<int> nums =
+          _chercherSequence(zone, cible, minLongueur: minLongueur);
+      if (nums.length >= minLongueur) return nums.take(8).toList();
     }
 
-    return _chercherSequence(texte, cible);
+    return _chercherSequence(texte, cible, minLongueur: minLongueur);
   }
 
-  static List<int> _chercherSequence(String bloc, CibleLonaci cible) {
+  static List<int> _chercherSequence(
+    String bloc,
+    CibleLonaci cible, {
+    int minLongueur = 6,
+  }) {
     final String propre = bloc
         .replaceAll(RegExp(r'\b\d{1,2}\s*h\s*\d{2}\b', caseSensitive: false), ' ')
         .replaceAll(RegExp(r'\b\d{3,4}\s*m\b', caseSensitive: false), ' ')
         .replaceAll(RegExp(r'\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b'), ' ')
         .replaceAll(RegExp(r'\b\d+\s*€'), ' ');
 
+    final int minSeparateurs = minLongueur - 1;
     final RegExp motifSuite = RegExp(
-      r'(?:^|[^\d.,])(\d{1,2}(?:\s*[-–/·,;]\s*\d{1,2}){5,9})(?:$|[^\d.,])',
+      r'(?:^|[^\d.,])(\d{1,2}(?:\s*[-–/·,;]\s*\d{1,2}){' +
+          minSeparateurs.toString() +
+          r',9})(?:$|[^\d.,])',
     );
 
     for (final RegExpMatch m in motifSuite.allMatches(propre)) {
@@ -177,8 +244,8 @@ class ExtracteurIntelligent {
       for (final int n in candidats) {
         if (!uniques.contains(n)) uniques.add(n);
       }
-      if (uniques.length >= 6) {
-        return uniques.take(6).toList();
+      if (uniques.length >= minLongueur) {
+        return uniques.take(8).toList();
       }
     }
     return const [];
