@@ -643,8 +643,8 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
-  // Zone 5 : ligne 1 = synthèse provisoire (ou « Sites complets ») et compteur à droite,
-  // avec le nombre de courses ayant eu lieu ; ligne 2 = progression
+  // Zone 5 : ligne 1 = synthèse provisoire (ou « Sites complets ») et compteur à droite ;
+  // ligne 2 = progression, et nombre de courses ayant eu lieu à droite
   Widget _vueSites() {
     final int n = _plan.numeroVigueur;
     final String? provisoire = _suivi.syntheseProvisoire(n);
@@ -711,7 +711,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                 onAjouter: () => _ajouterSite(Categorie.cotes),
                 onEditer: _editerSite,
                 affichageDe: _suivi.affichage,
-                chiffreDe: (s) => _suivi.compteursDe(s.nom).reponses,
+                pointsDe: (s) => PointsSites.instance.points(s.nom),
+                reponsesDe: (s) => _suivi.compteursDe(s.nom).reponses,
                 couchesDe: (s) => _suivi.compteursDe(s.nom).couches,
               ),
               SectionCategorie(
@@ -720,7 +721,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                 onAjouter: () => _ajouterSite(Categorie.musique),
                 onEditer: _editerSite,
                 affichageDe: _suivi.affichage,
-                chiffreDe: (s) => _suivi.compteursDe(s.nom).reponses,
+                pointsDe: (s) => PointsSites.instance.points(s.nom),
+                reponsesDe: (s) => _suivi.compteursDe(s.nom).reponses,
                 couchesDe: (s) => _suivi.compteursDe(s.nom).couches,
               ),
               SectionCategorie(
@@ -729,7 +731,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                 onAjouter: () => _ajouterSite(Categorie.presse),
                 onEditer: _editerSite,
                 affichageDe: _suivi.affichage,
-                chiffreDe: (s) => _suivi.compteursDe(s.nom).reponses,
+                pointsDe: (s) => PointsSites.instance.points(s.nom),
+                reponsesDe: (s) => _suivi.compteursDe(s.nom).reponses,
                 couchesDe: (s) => _suivi.compteursDe(s.nom).couches,
               ),
               SectionCategorie(
@@ -738,7 +741,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                 onAjouter: () => _ajouterSite(Categorie.jockeys),
                 onEditer: _editerSite,
                 affichageDe: _suivi.affichage,
-                chiffreDe: (s) => _suivi.compteursDe(s.nom).reponses,
+                pointsDe: (s) => PointsSites.instance.points(s.nom),
+                reponsesDe: (s) => _suivi.compteursDe(s.nom).reponses,
                 couchesDe: (s) => _suivi.compteursDe(s.nom).couches,
               ),
             ],
@@ -748,7 +752,7 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
-  // Nombre de courses ayant eu lieu (les deux courses du jour dont l'arrivée est connue)
+  // Nombre de courses ayant eu lieu (arrivée connue)
   int _coursesPassees() {
     final InfosJour? i = _plan.infos;
     if (i == null) return 0;
