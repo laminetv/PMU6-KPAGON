@@ -15,8 +15,7 @@ class CollecteurPrincipal implements LecteurPronostic {
   final String _nomSite;
   final Categorie categorie;
 
-  // Identifiants Google Custom Search JSON API
-  static const String _googleApiKey = 'AIzaSyDulc0MlG0Wq2nY1nwkRi41Nh82m3HelJQ';
+  static const String _googleApiKey = 'REMPLACER_PAR_LA_NOUVELLE_CLE';
   static const String _googleCx = 'f1499834b9c6d48b7';
   static const int _plafondRequetesJour = 90;
 
@@ -26,7 +25,6 @@ class CollecteurPrincipal implements LecteurPronostic {
 
   static Future<void> _fileAttenteWebView = Future<void>.value();
 
-  // Gestion du quota quotidien et du cache d'URLs (le contenu est relu à chaque passage)
   static String _jourCourant = '';
   static int _compteurGoogleJour = 0;
   static final Map<String, List<String>> _cacheUrlsCourseSite = {};
@@ -74,15 +72,12 @@ class CollecteurPrincipal implements LecteurPronostic {
     bool auMoinsUnePageAccessible = false;
     List<int> meilleurPartiel = const [];
 
-    // 1. Si l'URL de la course a déjà été trouvée plus tôt (ex: à H-4),
-    // on la relit directement à neuf (0 crédit Google consommé !)
     final List<String> urlsConnues = _cacheUrlsCourseSite[cleCache] ?? const [];
     for (final String url in urlsConnues) {
       if (!dejaVues.add(url)) continue;
       final _ContenuPage? page = await _chargerEnFile(url, cible: cible);
       if (page == null) continue;
       auMoinsUnePageAccessible = true;
-
       final List<int> nums = ExtracteurIntelligent.extraire(
         page.texte,
         page.html,
@@ -98,7 +93,6 @@ class CollecteurPrincipal implements LecteurPronostic {
       if (nums.length > meilleurPartiel.length) meilleurPartiel = nums;
     }
 
-    // 2. Interrogation de l'API Google Custom Search (si quota disponible)
     final List<String> requetes = LocalisateurUrl.requetesGoogle(
       _nomSite,
       adresse,
@@ -107,7 +101,8 @@ class CollecteurPrincipal implements LecteurPronostic {
     );
 
     for (final String q in requetes) {
-      final _ReponseGoogle rep = await _interrogerGoogle(q, domaine, cible, modeCotes);
+      final _ReponseGoogle rep =
+          await _interrogerGoogle(q, domaine, cible, modeCotes);
 
       if (rep.numerosDirects.length >= 6) {
         return ResultatCourse.numeros(
@@ -122,11 +117,9 @@ class CollecteurPrincipal implements LecteurPronostic {
       for (final String url in rep.liens) {
         _memoriserUrl(cleCache, url);
         if (!dejaVues.add(url)) continue;
-
         final _ContenuPage? page = await _chargerEnFile(url, cible: cible);
         if (page == null) continue;
         auMoinsUnePageAccessible = true;
-
         final List<int> nums = ExtracteurIntelligent.extraire(
           page.texte,
           page.html,
@@ -143,13 +136,12 @@ class CollecteurPrincipal implements LecteurPronostic {
       }
     }
 
-    // 3. Accès directs connus (Equidia, Genybet, PMU, ZEturf, page d'accueil)
-    for (final String url in LocalisateurUrl.candidatsDirects(_nomSite, adresse, cible)) {
+    for (final String url
+        in LocalisateurUrl.candidatsDirects(_nomSite, adresse, cible)) {
       if (!dejaVues.add(url)) continue;
       final _ContenuPage? page = await _chargerEnFile(url, cible: cible);
       if (page == null) continue;
       auMoinsUnePageAccessible = true;
-
       final List<int> nums = ExtracteurIntelligent.extraire(
         page.texte,
         page.html,
@@ -166,10 +158,9 @@ class CollecteurPrincipal implements LecteurPronostic {
       if (nums.length > meilleurPartiel.length) meilleurPartiel = nums;
     }
 
-    // 4. Secours DuckDuckGo uniquement si le quota Google du jour est atteint
     if (_compteurGoogleJour >= _plafondRequetesJour) {
-      for (final String urlDdg
-          in LocalisateurUrl.candidatsSecoursDuckDuckGo(adresse, cible, categorie: categorie)) {
+      for (final String urlDdg in LocalisateurUrl.candidatsSecoursDuckDuckGo(
+          adresse, cible, categorie: categorie)) {
         final _ContenuPage? page = await _chargerEnFile(urlDdg);
         if (page == null) continue;
         final List<int> nums = ExtracteurIntelligent.extraire(
@@ -202,7 +193,8 @@ class CollecteurPrincipal implements LecteurPronostic {
   }
 
   static void _memoriserUrl(String cleCache, String url) {
-    final List<String> liste = _cacheUrlsCourseSite.putIfAbsent(cleCache, () => []);
+    final List<String> liste =
+        _cacheUrlsCourseSite.putIfAbsent(cleCache, () => []);
     if (!liste.contains(url) && liste.length < 4) {
       liste.add(url);
     }
@@ -218,7 +210,6 @@ class CollecteurPrincipal implements LecteurPronostic {
       return const _ReponseGoogle(liens: [], numerosDirects: []);
     }
 
-    // Évite de relancer la même requête Google plusieurs fois dans la même heure (tours 2 et 3)
     final DateTime maintenant = DateTime.now();
     final DateTime? precedent = _derniereRequeteGoogle[requete];
     if (precedent != null && maintenant.difference(precedent).inMinutes < 45) {
@@ -229,7 +220,7 @@ class CollecteurPrincipal implements LecteurPronostic {
     _compteurGoogleJour++;
 
     try {
-      final Uri uri = Uri.https('https://googleapis.com', '/customsearch/v1', {
+      final Uri uri = Uri.https('www.googleapis.com', '/customsearch/v1', {
         'key': _googleApiKey,
         'cx': _googleCx,
         'q': requete,
@@ -272,10 +263,7 @@ class CollecteurPrincipal implements LecteurPronostic {
         modeCotes: modeCotes,
       );
 
-      return _ReponseGoogle(
-        liens: liens,
-        numerosDirects: numerosDirects,
-      );
+      return _ReponseGoogle(liens: liens, numerosDirects: numerosDirects);
     } catch (_) {
       return const _ReponseGoogle(liens: [], numerosDirects: []);
     }
@@ -307,3 +295,73 @@ class CollecteurPrincipal implements LecteurPronostic {
     bool charge = false;
     final bool estRechercheRapide = url.contains('duckduckgo.com');
 
+    final HeadlessInAppWebView navigateur = HeadlessInAppWebView(
+      initialUrlRequest: URLRequest(url: WebUri(url)),
+      initialSettings: InAppWebViewSettings(
+        javaScriptEnabled: true,
+        userAgent: _userAgentDesktop,
+        preferredContentMode: UserPreferredContentMode.DESKTOP,
+      ),
+      onLoadStop: (controleur, _) {
+        if (charge) return;
+        charge = true;
+        int essais = 0;
+        minuteur = Timer.periodic(const Duration(milliseconds: 800), (t) async {
+          essais++;
+          try {
+            final dynamic brutTexte = await controleur.evaluateJavascript(
+              source: 'document.body ? document.body.innerText : ""',
+            );
+            final dynamic brutHtml = await controleur.evaluateJavascript(
+              source:
+                  'document.documentElement ? document.documentElement.outerHTML : ""',
+            );
+            final String texte = brutTexte?.toString() ?? '';
+            final String html = brutHtml?.toString() ?? '';
+
+            if (texte.trim().length > 200 ||
+                essais >= (estRechercheRapide ? 3 : 6)) {
+              t.cancel();
+              if (!resultat.isCompleted) {
+                resultat.complete(_ContenuPage(texte: texte, html: html));
+              }
+            }
+          } catch (_) {
+            if (essais >= 6) {
+              t.cancel();
+              if (!resultat.isCompleted) resultat.complete(null);
+            }
+          }
+        });
+      },
+      onReceivedError: (_, __, ___) {
+        if (!resultat.isCompleted) resultat.complete(null);
+      },
+    );
+
+    try {
+      await navigateur.run();
+      return await resultat.future.timeout(
+        Duration(seconds: estRechercheRapide ? 10 : 15),
+        onTimeout: () => null,
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      minuteur?.cancel();
+      await navigateur.dispose();
+    }
+  }
+}
+
+class _ContenuPage {
+  const _ContenuPage({required this.texte, required this.html});
+  final String texte;
+  final String html;
+}
+
+class _ReponseGoogle {
+  const _ReponseGoogle({required this.liens, required this.numerosDirects});
+  final List<String> liens;
+  final List<int> numerosDirects;
+}
