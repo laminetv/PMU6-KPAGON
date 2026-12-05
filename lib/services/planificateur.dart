@@ -9,22 +9,8 @@ import 'suivi_sites.dart';
 
 enum EtatEtape { attente, enCours, terminee, echec }
 
-// Couleur de la dernière minute : repos (gris), travail (vert), changement (bleu)
 enum EtatDM { repos, travail, changement }
 
-// Règles :
-// 1. chaque période (H4, H3, H2, H1) : un passage des sites démarre
-//    16 minutes avant son heure (ou tout de suite si l'heure est passée) ;
-// 2. à l'heure de la période, elle est écrite avec les sites qui ont répondu
-//    à ce moment, puis figée. H4, H3 et H2 reçoivent les 6 numéros de la
-//    synthèse, sans bases. H1 reçoit 3 bases distinctes (1, 2 et 3 numéros) ;
-// 3. dernière minute (DM) : une proposition à 45, 30 et 15 minutes du départ.
-//    Ce sont des bases (1, 2 et 3 numéros), prises parmi les sites qui ont
-//    répondu à l'heure du moment. Un numéro non-partant ou disqualifié
-//    n'entre plus dans ces bases ;
-// 4. après l'arrivée de la course 1, la course 2 prend le relais ;
-// 5. sites qui publient tard : relus en boucle courte (toutes les 2 minutes)
-//    entre 20 et 5 minutes avant le départ, sans relancer tous les sites.
 class Planificateur extends ChangeNotifier {
   Planificateur(this.lecteur, this.suivi) {
     suivi.surLecture = _surSiteLu;
@@ -40,17 +26,14 @@ class Planificateur extends ChangeNotifier {
 
   final Map<String, List<List<int>>> _lignes = {};
   final Set<String> _figees = {};
-  // Moments de dernière minute déjà traités pour la course en vigueur
   final Set<int> _dmTraitees = {};
   String _refSynthese = '';
 
   bool _dmTravail = false;
-  // Vrai pendant qu'un passage de sites tourne (sert à la rotation du bouton)
   bool _sitesEnCours = false;
   DateTime? _dmChangementJusquA;
   Timer? _minuteurChangementDM;
 
-  // 1 LONACI, 2 Sites, 3 Synthèse, 4 Dernière minute
   final Map<int, EtatEtape> _etapes = {
     1: EtatEtape.attente,
     2: EtatEtape.attente,
@@ -76,8 +59,9 @@ class Planificateur extends ChangeNotifier {
   bool _premierCycle = true;
 
   static const String _cleStockage = 'planificateur_v1';
+  static const String _cleHistorique = 'historique_v1';
+  static const int _joursHistorique = 60;
 
-  // Heure de chaque période avant le départ
   static const Map<String, Duration> _periodes = {
     'H4': Duration(hours: 4),
     'H3': Duration(hours: 3),
@@ -85,12 +69,9 @@ class Planificateur extends ChangeNotifier {
     'H1': Duration(hours: 1),
   };
 
-  // Moments de la dernière minute, en minutes avant le départ
   static const List<int> _minutesDM = [45, 30, 15];
 
-  // Sites qui publient tard : nom exact tel qu'il figure dans la liste des sites
   static const Set<String> _sitesTardifs = {'Equidia'};
-  // Fenêtre de la boucle courte : de 20 minutes à 5 minutes avant le départ
   static const int _tardifDebutMin = 20;
   static const int _tardifFinMin = 5;
   static const Duration _tardifIntervalle = Duration(minutes: 2);
@@ -99,7 +80,6 @@ class Planificateur extends ChangeNotifier {
 
   EtatEtape etape(int n) => _etapes[n] ?? EtatEtape.attente;
 
-  // Couleur du libellé de la dernière minute
   EtatDM get etatDM {
     if (_dmTravail) return EtatDM.travail;
     final DateTime? fin = _dmChangementJusquA;
@@ -131,8 +111,6 @@ class Planificateur extends ChangeNotifier {
     _detail[n] = texte;
   }
 
-  // Rotation du bouton : LONACI en cours, ou passage des sites en cours.
-  // L'attente d'un résultat ne fait plus tourner le bouton.
   bool get actualise => lectureLonaci || _sitesEnCours;
 
   bool get attendResultat {
@@ -160,13 +138,11 @@ class Planificateur extends ChangeNotifier {
 
   Future<void> relancerSites() => _cycle(avecLonaci: false);
 
-  // Appelé à chaque site lu : la zone 5 se met à jour
   void _surSiteLu() {
     if (_arrete) return;
     _prevenir();
   }
 
-  // Recharge les lignes déjà écrites pour le jour en cours (après un arrêt de l'application)
   Future<void> _charger() async {
     if (_charge) return;
     _charge = true;
@@ -191,12 +167,9 @@ class Planificateur extends ChangeNotifier {
         ..clear()
         ..addAll(List<int>.from(m['dmTraitees'] as List));
       _jour = dateDuJour();
-    } catch (_) {
-      // Données illisibles : on repart de zéro
-    }
+    } catch (_) {}
   }
 
-  // Sauvegarde les lignes écrites, pour les retrouver après un arrêt
   Future<void> _sauver() async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -210,32 +183,47 @@ class Planificateur extends ChangeNotifier {
           'dmTraitees': _dmTraitees.toList(),
         }),
       );
-    } catch (_) {
-      // Sauvegarde impossible : les lignes restent en mémoire pour cette session
-    }
+    } catch (_) {}
   }
 
-  // Au premier cycle après un démarrage, les périodes déjà passées sans donnée
-  // sauvegardée sont marquées faites (vides) : elles ne reçoivent pas le classement du moment
-  void _marquerPeriodesPassees() {
-    final InfosJour? i = infos;
-    if (i == null) return;
-    final int n = numeroCourseVigueur(i);
-    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
-    if (c == null || c.terminee) return;
-    _verifierCourse(c);
+  // Historique : une entrée par course terminée, conservée 60 jours
+  Future<void> _enregistrerHistorique(InfoCourse c) async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final List<dynamic> liste = jsonDecode(
+              prefs.getString(_cleHistorique) ?? '[]') as List<dynamic>;
 
-    final DateTime maintenant = DateTime.now();
-    final DateTime? d = CalendrierLectures.depart(c, maintenant);
-    if (d == null) return;
-
-    for (final MapEntry<String, Duration> p in _periodes.entries) {
-      if (_figees.contains(p.key)) continue;
-      if (!maintenant.isBefore(d.subtract(p.value))) {
-        _figees.add(p.key);
+      final String cle = '${dateDuJour()}|${c.reference}';
+      final bool dejaLa = liste.any((e) => (e as Map)['cle'] == cle);
+      if (!dejaLa) {
+        liste.add({
+          'cle': cle,
+          'jour': dateDuJour(),
+          'heure': c.heure,
+          'reference': c.reference,
+          'arrivee': c.arrivee,
+          'lignes': {
+            for (final String k in ['DM', 'H1', 'H2', 'H3', 'H4'])
+              k: _lignes[k] ?? const [],
+          },
+        });
       }
-    }
-    _sauver();
+
+      final DateTime limite =
+          DateTime.now().subtract(const Duration(days: _joursHistorique));
+      liste.removeWhere((e) {
+        final DateTime? d =
+            DateTime.tryParse(((e as Map)['jour'] as String?) ?? '');
+        return d == null || d.isBefore(limite);
+      });
+
+      await prefs.setString(_cleHistorique, jsonEncode(liste));
+    } catch (_) {}
+  }
+
+  void _verifierHistorique(InfoCourse? c) {
+    if (c == null || !c.terminee || c.reference.isEmpty) return;
+    _enregistrerHistorique(c);
   }
 
   Future<void> _cycle({bool avecLonaci = true}) async {
@@ -296,7 +284,6 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  // Un passage complet des sites (3 tours), puis écriture des périodes dues
   Future<void> _passageSites() async {
     final InfosJour? i = infos;
     if (i == null || (i.course1 == null && i.course2 == null)) return;
@@ -306,7 +293,6 @@ class Planificateur extends ChangeNotifier {
     try {
       await suivi.lancer(i);
     } finally {
-      // Le bouton arrête de tourner dès que les sites ont fini
       _sitesEnCours = false;
     }
     if (_arrete) return;
@@ -340,7 +326,6 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
-  // Vide tout si la course en vigueur a changé
   void _verifierCourse(InfoCourse c) {
     if (_refSynthese != c.reference) {
       _reinitialiser();
@@ -356,8 +341,6 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  // Programme le prochain événement : lancement d'un passage (16 min avant une période)
-  // ou écriture d'une période à son heure
   void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfosJour? i = infos;
@@ -385,7 +368,6 @@ class Planificateur extends ChangeNotifier {
         evenement = periode;
         estPassage = false;
       } else {
-        // Période passée non figée : un passage tout de suite
         evenement = maintenant;
         estPassage = true;
       }
@@ -406,8 +388,6 @@ class Planificateur extends ChangeNotifier {
         }
         enCours = true;
         _prevenir();
-        // Le passage tourne en arrière-plan : la période sera écrite à son heure,
-        // avec les sites qui ont répondu à ce moment
         _passageSites().whenComplete(() {
           enCours = false;
           _prevenir();
@@ -420,7 +400,6 @@ class Planificateur extends ChangeNotifier {
     });
   }
 
-  // Fin de passage : écrit les périodes dont l'heure est passée et non figée
   void _finPassage() {
     final InfosJour? i = infos;
     if (i == null) return;
@@ -445,8 +424,6 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  // Écrit une période une seule fois, puis la fige.
-  // H4, H3 et H2 reçoivent 6 numéros en deux groupes de 3 ; H1 reçoit 3 bases distinctes.
   void _ecrire(String cle, int n, InfoCourse c) {
     final List<int> cl = _classement(n);
     if (cl.isEmpty) return;
@@ -456,7 +433,6 @@ class Planificateur extends ChangeNotifier {
         'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
   }
 
-  // Numéros exclus pour la course n : non-partants et disqualifiés annoncés
   Set<int> _exclus(int n) {
     final InfosJour? i = infos;
     if (i == null) return {};
@@ -464,35 +440,28 @@ class Planificateur extends ChangeNotifier {
     return c == null ? {} : c.nonPartants.toSet();
   }
 
-  // Classement des numéros par nombre de sites, puis par rang, sans les exclus
   List<int> _classement(int n) {
     final Set<int> exclus = _exclus(n);
     return suivi.classement(n).where((k) => !exclus.contains(k)).toList();
   }
 
-  // Bases de la dernière minute : 1, 2 et 3 numéros (un même numéro peut revenir d'une base à l'autre)
   List<List<int>> _bases(List<int> cl) => [
         cl.take(1).toList(),
         cl.take(2).toList(),
         cl.take(3).toList(),
       ];
 
-  // Ligne de 6 numéros en deux groupes (3 + 3), pour H4, H3 et H2
   List<List<int>> _sixChevaux(List<int> cl) => [
         cl.take(3).toList(),
         cl.skip(3).take(3).toList(),
       ];
 
-  // Ligne H1 : base de 1, base de 2 et base de 3, sans numéro répété dans la ligne
   List<List<int>> _basesH1(List<int> cl) => [
         cl.take(1).toList(),
         cl.skip(1).take(2).toList(),
         cl.skip(3).take(3).toList(),
       ];
 
-  // Dernière minute : programme le prochain moment (45, 30 ou 15 minutes avant le départ).
-  // Le passage commence 10 minutes avant ; le moment lui-même est écrit à son heure exacte.
-  // Un moment déjà passé à l'ouverture est ignoré.
   void _programmerDM() {
     _minuteurDM?.cancel();
     final InfosJour? i = infos;
@@ -506,13 +475,11 @@ class Planificateur extends ChangeNotifier {
     final DateTime? d = CalendrierLectures.depart(c, maintenant);
     if (d == null) return;
 
-    // Moments encore à venir, du plus proche au plus lointain dans le temps
     final List<int> aVenir = _minutesDM
         .where((m) => !_dmTraitees.contains(m))
         .where((m) => d.subtract(Duration(minutes: m)).isAfter(maintenant))
         .toList()
       ..sort((a, b) => b.compareTo(a));
-    // Les moments passés sans être traités sont marqués faits : pas de rattrapage
     for (final int m in _minutesDM) {
       if (!_dmTraitees.contains(m) &&
           !d.subtract(Duration(minutes: m)).isAfter(maintenant)) {
@@ -532,8 +499,6 @@ class Planificateur extends ChangeNotifier {
     });
   }
 
-  // Lancement des sites, puis écriture de la dernière minute à l'heure du moment,
-  // avec les sites qui ont répondu à ce moment (sans attendre la fin des tours)
   Future<void> _passageDM(int m) async {
     if (_arrete) return;
     if (enCours) {
@@ -550,10 +515,8 @@ class Planificateur extends ChangeNotifier {
     _dmTravail = true;
     _prevenir();
 
-    // Les sites tournent en arrière-plan, sans bloquer la dernière minute
     _passageSites();
 
-    // Attend l'heure exacte du moment avant d'écrire la proposition
     final DateTime? d = CalendrierLectures.depart(c, DateTime.now());
     if (d != null) {
       final DateTime moment = d.subtract(Duration(minutes: m));
@@ -576,7 +539,6 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  // Écrit la ligne DM (bases 1, 2 et 3) ; signale un changement pendant 10 secondes
   void _majDM(int n) {
     if (suivi.complets(n) < 1) return;
     final List<List<int>> nouvelle = _bases(_classement(n));
@@ -600,8 +562,6 @@ class Planificateur extends ChangeNotifier {
     return true;
   }
 
-  // Boucle courte pour les sites qui publient tard : démarre 20 minutes avant le départ,
-  // relit toutes les 2 minutes, et s'arrête 5 minutes avant le départ
   void _programmerTardifs() {
     if (_arrete) return;
     if (_minuteurTardif?.isActive ?? false) return;
@@ -635,7 +595,6 @@ class Planificateur extends ChangeNotifier {
     });
   }
 
-  // Relit les sites tardifs, puis met à jour les périodes dues et la dernière minute
   Future<void> _relireTardifs(int n) async {
     if (_arrete || _sitesEnCours) return;
     final InfosJour? i = infos;
@@ -709,6 +668,10 @@ class Planificateur extends ChangeNotifier {
     if (!c1AvantTerminee && c1Terminee) {
       await _passageSites();
     }
+
+    // Arrivée connue : la course terminée est enregistrée dans l'historique
+    _verifierHistorique(infos?.course1);
+    _verifierHistorique(infos?.course2);
 
     enCours = false;
     _prevenir();
