@@ -37,10 +37,7 @@ class LocalisateurUrl {
     final List<String> urls = [];
 
     if (domaine.contains('equidia.fr')) {
-      urls.add(
-        'https://equidia.fr{_dateIso(cible)}/R${cible.reunion}/C${cible.course}',
-      );
-      urls.add('https://equidia.fr');
+      urls.add('https://www.equidia.fr/pronostics');
     } else if (domaine.contains('genybet.fr')) {
       urls.add('https://genybet.fr');
     } else if (domaine.contains('pmu.fr')) {
@@ -64,9 +61,8 @@ class LocalisateurUrl {
     if (domaine.isEmpty) return const [];
     final String ref = 'R${cible.reunion}C${cible.course}';
     final String mot = categorie == Categorie.cotes ? 'cotes' : 'pronostic';
-    return [
-      'https://duckduckgo.com{Uri.encodeQueryComponent('site:$domaine $ref $mot')}',
-    ];
+    final String requete = Uri.encodeQueryComponent('site:$domaine $ref $mot');
+    return ['https://html.duckduckgo.com/html/?q=$requete'];
   }
 
   static String domaineDe(String adresse) {
@@ -77,11 +73,4 @@ class LocalisateurUrl {
         .toLowerCase()
         .replaceFirst(RegExp(r'^www\.'), '');
   }
-
-  static String _dateIso(CibleLonaci cible) {
-    final DateTime d = cible.date;
-    return '${d.year}-${_deux(d.month)}-${_deux(d.day)}';
-  }
-
-  static String _deux(int n) => n.toString().padLeft(2, '0');
 }
