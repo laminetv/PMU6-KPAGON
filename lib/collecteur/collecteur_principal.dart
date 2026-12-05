@@ -20,7 +20,8 @@ class CollecteurPrincipal implements LecteurPronostic {
   static const String _googleCx = 'f1499834b9c6d48b7';
   static const int _plafondRequetesJour = 90;
   static const int _seuilEcart = 5;
-  static const String _cleEtat = 'collecteur_etat_v1';
+  static const int _dureeMemoireJours = 7;
+  static const String _cleEtat = 'collecteur_etat_v2';
   static const Set<String> _sitesProteges = {'Equidia'};
 
   static const String _userAgentDesktop =
@@ -29,11 +30,16 @@ class CollecteurPrincipal implements LecteurPronostic {
 
   static Future<void> _fileAttenteWebView = Future<void>.value();
 
+  // Compteur Google du jour, sauvegardé pour survivre à une fermeture
   static String _jourCourant = '';
   static int _compteurGoogleJour = 0;
-  static final Map<String, List<String>> _cacheUrlsCourseSite = {};
   static final Map<String, DateTime> _derniereRequeteGoogle = {};
 
+  // Adresses trouvées : clé « site|domaine », valeur = liste d'adresses et date de découverte
+  static final Map<String, List<String>> _adressesParSite = {};
+  static final Map<String, String> _dateAdresses = {};
+
+  // Compteurs d'échecs par site (sites écartés)
   static final Map<String, int> _echecsParSite = {};
   static final Map<String, String> _dernierJourEchec = {};
   static bool _etatCharge = false;
@@ -50,6 +56,8 @@ class CollecteurPrincipal implements LecteurPronostic {
     await _sauverEtat();
   }
 
+  static String _jourDe(DateTime d) => '${d.year}-${d.month}-${d.day}';
+
   static Future<void> _chargerEtat() async {
     if (_etatCharge) return;
     _etatCharge = true;
@@ -58,12 +66,27 @@ class CollecteurPrincipal implements LecteurPronostic {
       final String? brut = prefs.getString(_cleEtat);
       if (brut == null) return;
       final Map<String, dynamic> m = jsonDecode(brut) as Map<String, dynamic>;
+
       final Map<String, dynamic> e =
           Map<String, dynamic>.from(m['echecs'] as Map? ?? {});
       e.forEach((k, v) => _echecsParSite[k] = (v as num).toInt());
+
       final Map<String, dynamic> j =
           Map<String, dynamic>.from(m['jours'] as Map? ?? {});
       j.forEach((k, v) => _dernierJourEchec[k] = v as String);
+
+      final Map<String, dynamic> a =
+          Map<String, dynamic>.from(m['adresses'] as Map? ?? {});
+      a.forEach((k, v) {
+        _adressesParSite[k] = List<String>.from(v as List);
+      });
+
+      final Map<String, dynamic> d =
+          Map<String, dynamic>.from(m['datesAdresses'] as Map? ?? {});
+      d.forEach((k, v) => _dateAdresses[k] = v as String);
+
+      _jourCourant = m['jourGoogle'] as String? ?? '';
+      _compteurGoogleJour = (m['compteurGoogle'] as num?)?.toInt() ?? 0;
     } catch (_) {}
   }
 
@@ -72,17 +95,37 @@ class CollecteurPrincipal implements LecteurPronostic {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setString(
         _cleEtat,
-        jsonEncode({'echecs': _echecsParSite, 'jours': _dernierJourEchec}),
+        jsonEncode({
+          'echecs': _echecsParSite,
+          'jours': _dernierJourEchec,
+          'adresses': _adressesParSite,
+          'datesAdresses': _dateAdresses,
+          'jourGoogle': _jourCourant,
+          'compteurGoogle': _compteurGoogleJour,
+        }),
       );
     } catch (_) {}
   }
 
+  // Une adresse trouvée reste valable plusieurs jours ; au-delà, elle est oubliée
+  static void _nettoyerAdresses(DateTime date) {
+    final DateTime limite = date.subtract(const Duration(days: _dureeMemoireJours));
+    final List<String> vieilles = [];
+    _dateAdresses.forEach((k, v) {
+      final DateTime? d = DateTime.tryParse(v);
+      if (d == null || d.isBefore(limite)) vieilles.add(k);
+    });
+    for (final String k in vieilles) {
+      _dateAdresses.remove(k);
+      _adressesParSite.remove(k);
+    }
+  }
+
   static void _verifierJour(DateTime date) {
-    final String cleJour = '${date.year}-${date.month}-${date.day}';
+    final String cleJour = _jourDe(date);
     if (_jourCourant != cleJour) {
       _jourCourant = cleJour;
       _compteurGoogleJour = 0;
-      _cacheUrlsCourseSite.clear();
       _derniereRequeteGoogle.clear();
     }
   }
@@ -116,20 +159,30 @@ class CollecteurPrincipal implements LecteurPronostic {
     if (r.numeros.length >= 6) {
       _echecsParSite.remove(_nomSite);
       _dernierJourEchec.remove(_nomSite);
-      await _sauverEtat();
     } else if (!protege) {
       await _compterEchec(date);
     }
+    await _sauverEtat();
     return r;
   }
 
   Future<void> _compterEchec(DateTime date) async {
-    final String jour = '${date.year}-${date.month}-${date.day}';
+    final String jour = _jourDe(date);
     if (_dernierJourEchec[_nomSite] == jour) return;
     _dernierJourEchec[_nomSite] = jour;
     _echecsParSite[_nomSite] = (_echecsParSite[_nomSite] ?? 0) + 1;
-    await _sauverEtat();
   }
+
+  // Vérifie qu'une page contient bien la référence de la course demandée
+  static bool _contientReference(String texte, CibleLonaci cible) {
+    final String ref = 'R${cible.reunion}C${cible.course}'.toLowerCase();
+    final String refZero =
+        'r${_deux(cible.reunion)}c${_deux(cible.course)}';
+    final String propre = texte.toLowerCase().replaceAll(RegExp(r'\s+'), '');
+    return propre.contains(ref) || propre.contains(refZero);
+  }
+
+  static String _deux(int n) => n.toString().padLeft(2, '0');
 
   Future<ResultatCourse> _lectureBrute(
     InfoCourse course,
@@ -141,18 +194,22 @@ class CollecteurPrincipal implements LecteurPronostic {
     final CibleLonaci cible = CibleLonaci.depuisCourse(course, date);
     final bool modeCotes = categorie == Categorie.cotes;
     final String domaine = LocalisateurUrl.domaineDe(adresse);
-    final String cleCache = '${_jourCourant}_${cible.reference}_$domaine';
+    final String cleSite = '$_nomSite|$domaine';
 
     final Set<String> dejaVues = {};
     bool auMoinsUnePageAccessible = false;
     List<int> meilleurPartiel = const [];
 
-    final List<String> urlsConnues = _cacheUrlsCourseSite[cleCache] ?? const [];
-    for (final String url in urlsConnues) {
+    // 1. Adresses déjà trouvées pour ce site (valables pour toutes les courses du jour)
+    final List<String> connues = List<String>.from(_adressesParSite[cleSite] ?? const []);
+    for (final String url in connues) {
       if (!dejaVues.add(url)) continue;
       final _ContenuPage? page = await _chargerEnFile(url);
       if (page == null) continue;
       auMoinsUnePageAccessible = true;
+      if (!_contientReference(page.texte + page.html, cible)) {
+        continue;
+      }
       final List<int> nums = ExtracteurIntelligent.extraire(
         page.texte,
         page.html,
@@ -168,6 +225,7 @@ class CollecteurPrincipal implements LecteurPronostic {
       if (nums.length > meilleurPartiel.length) meilleurPartiel = nums;
     }
 
+    // 2. Découverte Google, seulement si aucune adresse connue n'a donné le pronostic
     final List<String> requetes = LocalisateurUrl.requetesGoogle(
       _nomSite,
       adresse,
@@ -190,11 +248,12 @@ class CollecteurPrincipal implements LecteurPronostic {
       }
 
       for (final String url in rep.liens) {
-        _memoriserUrl(cleCache, url);
         if (!dejaVues.add(url)) continue;
         final _ContenuPage? page = await _chargerEnFile(url);
         if (page == null) continue;
         auMoinsUnePageAccessible = true;
+        if (!_contientReference(page.texte + page.html, cible)) continue;
+        _memoriserAdresse(cleSite, url, date);
         final List<int> nums = ExtracteurIntelligent.extraire(
           page.texte,
           page.html,
@@ -211,6 +270,7 @@ class CollecteurPrincipal implements LecteurPronostic {
       }
     }
 
+    // 3. Accès directs connus
     for (final String url
         in LocalisateurUrl.candidatsDirects(_nomSite, adresse, cible)) {
       if (!dejaVues.add(url)) continue;
@@ -224,7 +284,7 @@ class CollecteurPrincipal implements LecteurPronostic {
         modeCotes: modeCotes,
       );
       if (nums.length >= 6) {
-        _memoriserUrl(cleCache, url);
+        _memoriserAdresse(cleSite, url, date);
         return ResultatCourse.numeros(
           EtatSite.accessibleAvecPronostic,
           nums.take(8).toList(),
@@ -233,6 +293,7 @@ class CollecteurPrincipal implements LecteurPronostic {
       if (nums.length > meilleurPartiel.length) meilleurPartiel = nums;
     }
 
+    // 4. Secours DuckDuckGo uniquement si le quota Google du jour est atteint
     if (_compteurGoogleJour >= _plafondRequetesJour) {
       for (final String urlDdg in LocalisateurUrl.candidatsSecoursDuckDuckGo(
           adresse, cible, categorie: categorie)) {
@@ -267,12 +328,15 @@ class CollecteurPrincipal implements LecteurPronostic {
     );
   }
 
-  static void _memoriserUrl(String cleCache, String url) {
+  // Mémorise une adresse trouvée pour le site, pour les jours suivants
+  static void _memoriserAdresse(String cleSite, String url, DateTime date) {
+    _nettoyerAdresses(date);
     final List<String> liste =
-        _cacheUrlsCourseSite.putIfAbsent(cleCache, () => []);
+        _adressesParSite.putIfAbsent(cleSite, () => []);
     if (!liste.contains(url) && liste.length < 4) {
       liste.add(url);
     }
+    _dateAdresses[cleSite] = _jourDe(date);
   }
 
   Future<_ReponseGoogle> _interrogerGoogle(
@@ -308,6 +372,7 @@ class CollecteurPrincipal implements LecteurPronostic {
         return const _ReponseGoogle(liens: [], numerosDirects: []);
       }
       _compteurGoogleJour++;
+      await _sauverEtat();
 
       final Map<String, dynamic> data =
           jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
