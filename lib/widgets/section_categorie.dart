@@ -10,8 +10,8 @@ class SectionCategorie extends StatelessWidget {
   final VoidCallback onAjouter;
   final void Function(Site site) onEditer;
   final AffichageSite? Function(Site site)? affichageDe;
-  // Total de points du site, affiché dans le cercle
   final int Function(Site site)? chiffreDe;
+  final int Function(Site site)? couchesDe;
 
   const SectionCategorie({
     super.key,
@@ -21,6 +21,7 @@ class SectionCategorie extends StatelessWidget {
     required this.onEditer,
     this.affichageDe,
     this.chiffreDe,
+    this.couchesDe,
   });
 
   @override
@@ -58,13 +59,13 @@ class SectionCategorie extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-
           for (final site in sites)
             CarteSite(
               site: site,
               onAppuiLong: () => onEditer(site),
               affichage: affichageDe?.call(site),
               chiffre: chiffreDe?.call(site) ?? 0,
+              couches: couchesDe?.call(site) ?? 0,
             ),
         ],
       ),
