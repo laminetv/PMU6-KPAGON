@@ -4,21 +4,38 @@ import 'cible_lonaci.dart';
 class LocalisateurUrl {
   static bool estRecherche(String url) => url.contains('duckduckgo.com');
 
-  static List<String> candidatsPour(
+  static List<String> requetesGoogle(
     String nomSite,
     String adresseBase,
     CibleLonaci cible, {
     Categorie categorie = Categorie.presse,
   }) {
+    final String domaine = domaineDe(adresseBase);
+    final String ref = 'R${cible.reunion}C${cible.course}';
+    final bool estCotes = categorie == Categorie.cotes;
+    final List<String> requetes = [];
+
+    if (domaine.isNotEmpty) {
+      if (estCotes) {
+        requetes.add('site:$domaine $ref ${cible.hippodrome} cotes partants');
+        requetes.add('site:$domaine "${cible.nomPrix}" cotes');
+      } else {
+        requetes.add('site:$domaine $ref pronostic');
+        requetes.add('site:$domaine "${cible.nomPrix}" pronostic');
+      }
+    }
+    return requetes;
+  }
+
+  static List<String> candidatsDirects(
+    String nomSite,
+    String adresseBase,
+    CibleLonaci cible,
+  ) {
     final String base = adresseBase.trim();
-    final String domaine = _domaine(base);
+    final String domaine = domaineDe(base);
     final List<String> urls = [];
 
-    final String ref = 'R${cible.reunion}C${cible.course}';
-    final String refLong = 'R${_deux(cible.reunion)}C${_deux(cible.course)}';
-    final bool estCotes = categorie == Categorie.cotes;
-
-    // 1. Accès directs connus pour accélérer les sites majeurs
     if (domaine.contains('equidia.fr')) {
       urls.add(
         'https://equidia.fr{_dateIso(cible)}/R${cible.reunion}/C${cible.course}',
@@ -32,31 +49,33 @@ class LocalisateurUrl {
       urls.add('https://zeturf.fr');
     }
 
-    // 2. Requêtes de recherche simples (sans parenthèses ni OR pour DuckDuckGo HTML)
-    if (domaine.isNotEmpty) {
-      if (estCotes) {
-        urls.add(_recherche('site:$domaine $ref ${cible.hippodrome} cotes'));
-        urls.add(_recherche('site:$domaine "${cible.nomPrix}" partants cotes'));
-        urls.add(_recherche('site:$domaine $refLong pronostic'));
-      } else {
-        urls.add(_recherche('site:$domaine $ref pronostic'));
-        urls.add(_recherche('site:$domaine "${cible.nomPrix}" pronostic'));
-        if (cible.reunion == 1) {
-          urls.add(_recherche('site:$domaine quinte ${cible.hippodrome} pronostic'));
-        }
-      }
-    }
-
-    // 3. Page d'accueil en dernier recours
     if (base.isNotEmpty) {
       urls.add(base);
     }
-
     return urls.toSet().toList();
   }
 
-  static String _recherche(String requete) {
-    return 'https://duckduckgo.com{Uri.encodeQueryComponent(requete)}';
+  static List<String> candidatsSecoursDuckDuckGo(
+    String adresseBase,
+    CibleLonaci cible, {
+    Categorie categorie = Categorie.presse,
+  }) {
+    final String domaine = domaineDe(adresseBase);
+    if (domaine.isEmpty) return const [];
+    final String ref = 'R${cible.reunion}C${cible.course}';
+    final String mot = categorie == Categorie.cotes ? 'cotes' : 'pronostic';
+    return [
+      'https://duckduckgo.com{Uri.encodeQueryComponent('site:$domaine $ref $mot')}',
+    ];
+  }
+
+  static String domaineDe(String adresse) {
+    final String a = adresse.trim();
+    if (a.isEmpty) return '';
+    final String avec = a.startsWith('http') ? a : 'https://$a';
+    return (Uri.tryParse(avec)?.host ?? '')
+        .toLowerCase()
+        .replaceFirst(RegExp(r'^www\.'), '');
   }
 
   static String _dateIso(CibleLonaci cible) {
@@ -65,12 +84,4 @@ class LocalisateurUrl {
   }
 
   static String _deux(int n) => n.toString().padLeft(2, '0');
-
-  static String _domaine(String adresse) {
-    if (adresse.isEmpty) return '';
-    final String avecSchema =
-        adresse.startsWith('http') ? adresse : 'https://$adresse';
-    final String hote = (Uri.tryParse(avecSchema)?.host ?? '').toLowerCase();
-    return hote.replaceFirst(RegExp(r'^www\.'), '');
-  }
 }
