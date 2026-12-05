@@ -24,6 +24,11 @@ jobs:
       - name: Créer les dossiers natifs Android (si absents)
         run: flutter create --platforms=android --project-name pronostics_app .
 
+      - name: Bloquer l'orientation en portrait
+        run: |
+          sed -i 's/<activity/<activity android:screenOrientation="portrait"/' android/app/src/main/AndroidManifest.xml
+          grep -n "screenOrientation" android/app/src/main/AndroidManifest.xml
+
       - name: Installer ImageMagick (si le logo existe)
         run: |
           if [ -f assets/logo.png ]; then
