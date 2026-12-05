@@ -5,7 +5,8 @@ import '../theme/app_theme.dart';
 
 class CarteSite extends StatelessWidget {
   final Site site;
-  final int chiffre;
+  final int points;
+  final int reponses;
   final int couches;
   final VoidCallback onAppuiLong;
   final AffichageSite? affichage;
@@ -14,7 +15,8 @@ class CarteSite extends StatelessWidget {
     super.key,
     required this.site,
     required this.onAppuiLong,
-    this.chiffre = 0,
+    this.points = 0,
+    this.reponses = 0,
     this.couches = 0,
     this.affichage,
   });
@@ -64,6 +66,25 @@ class CarteSite extends StatelessWidget {
         ),
         child: Row(
           children: [
+            // Cercle d'état à gauche : couleur de l'état, chiffre des points
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: site.etat.couleur,
+              ),
+              child: Text(
+                '$points',
+                style: const TextStyle(
+                  color: AppColors.texte,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,6 +120,7 @@ class CarteSite extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
+            // Compteur de réponses à droite, avec « réponses/couches » dessous
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -106,12 +128,12 @@ class CarteSite extends StatelessWidget {
                   width: 40,
                   height: 40,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
                     shape: BoxShape.circle,
-                    color: site.etat.couleur,
+                    color: Color(0xFF333333),
                   ),
                   child: Text(
-                    '$chiffre',
+                    '$reponses',
                     style: const TextStyle(
                       color: AppColors.texte,
                       fontWeight: FontWeight.bold,
@@ -121,7 +143,7 @@ class CarteSite extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '$chiffre/$couches',
+                  '$reponses/$couches',
                   style: const TextStyle(
                     color: AppColors.texteSecondaire,
                     fontSize: 10,
