@@ -23,7 +23,6 @@ import '../widgets/dialogue_site.dart';
 import '../widgets/section_categorie.dart';
 import 'ecran_code.dart';
 
-// Sites qui ont leur propre lecteur ; tous les autres de la liste passent par le collecteur
 const Set<String> _sitesSpecifiques = {
   'Genybet',
   'Turf.bzh',
@@ -31,7 +30,6 @@ const Set<String> _sitesSpecifiques = {
   'Pronostics-Turf',
 };
 
-// Un lecteur par site de la liste : tous les sites participent à la synthèse
 List<LecteurPronostic> _tousLesLecteurs() {
   return [
     LecteurGenybet(),
@@ -44,7 +42,6 @@ List<LecteurPronostic> _tousLesLecteurs() {
   ];
 }
 
-// Fenêtre d'affichage de chaque bouton, en minutes avant le départ de la course en vigueur
 const Map<String, List<int>> _fenetres = {
   'H4': [240, 180],
   'H3': [180, 120],
@@ -53,7 +50,6 @@ const Map<String, List<int>> _fenetres = {
   'DM': [45, 0],
 };
 
-// Durée du compte à rebours de chaque bouton, en minutes, à partir de son début
 const Map<String, int> _duree = {
   'H4': 60,
   'H3': 60,
@@ -71,7 +67,6 @@ class _Compte {
   String get secondesTexte => secondes.toString().padLeft(2, '0');
 }
 
-// Compte à rebours d'un bouton : minutes et secondes restantes, ou null si inactif
 _Compte? _compte(String cle, DateTime? depart, DateTime maintenant) {
   if (depart == null) return null;
   final List<int> f = _fenetres[cle]!;
@@ -84,7 +79,6 @@ _Compte? _compte(String cle, DateTime? depart, DateTime maintenant) {
   return _Compte(reste.inMinutes, reste.inSeconds % 60);
 }
 
-// Heure de départ de la course en vigueur, selon la LONACI
 DateTime? _departVigueur(InfosJour? i) {
   if (i == null) return null;
   final InfoCourse? c = numeroCourseVigueur(i) == 1 ? i.course1 : i.course2;
@@ -103,7 +97,6 @@ Color _couleurDM(EtatDM e) {
   }
 }
 
-// Couleur de l'icône d'actualisation : gris au repos, bleu pendant les 3 tours, vert une fois terminés
 Color _couleurActualisation(EtatEtape e) {
   switch (e) {
     case EtatEtape.enCours:
@@ -146,8 +139,6 @@ class _AccueilScreenState extends State<AccueilScreen>
     _suivi = SuiviSites(_tousLesLecteurs(), _adresseDe);
     _plan = Planificateur(LecteurLonacionline(), _suivi);
     _plan.addListener(_surPlan);
-    // Rafraîchit les comptes à rebours chaque seconde, seulement quand cet écran est
-    // l'écran actif : pendant qu'un dialogue est ouvert, la page n'est pas reconstruite
     _horloge = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       final ModalRoute<dynamic>? route = ModalRoute.of(context);
@@ -172,7 +163,6 @@ class _AccueilScreenState extends State<AccueilScreen>
   }
 
   void _surPlan() {
-    // Dès qu'une arrivée est connue, les points des sites sont comptés
     final InfosJour? i = _plan.infos;
     if (i != null) PointsSites.instance.compterArrivees(i);
 
@@ -258,7 +248,6 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
-  // Demande confirmation avant de quitter l'application
   Future<void> _confirmerQuitter() async {
     final bool? quitter = await showDialog<bool>(
       context: context,
@@ -293,7 +282,6 @@ class _AccueilScreenState extends State<AccueilScreen>
     return partie ? 'Résultat : recherche en cours…' : 'Résultat : en attente';
   }
 
-  // Repères des 4 étapes : 1 2 sur la première ligne, 3 4 dessous
   Widget _reperesEtapes() {
     return GestureDetector(
       onLongPress: () {
@@ -342,7 +330,6 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
-  // Arrivée complète, en bas de la zone de la course terminée (rien si la course n'est pas terminée)
   Widget _arrivee(int numero) {
     final InfoCourse? c =
         numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
@@ -367,8 +354,6 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
-  // Zone 2 et zone 3 : mêmes tailles. Le nom peut prendre deux lignes.
-  // Une fois la course terminée, l'arrivée complète s'affiche en bas de la zone.
   Widget _texteCourse(int numero) {
     final InfoCourse? c =
         numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
@@ -493,7 +478,6 @@ class _AccueilScreenState extends State<AccueilScreen>
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        // Si la fenêtre des sites est ouverte, le retour la ferme d'abord
         if (_fenetreOuverte) {
           _fermerFenetre();
           return;
@@ -659,11 +643,12 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
-  // Zone 5 : ligne 1 = synthèse provisoire (ou « Sites complets ») et compteur à droite ;
-  // ligne 2 = progression
+  // Zone 5 : ligne 1 = synthèse provisoire (ou « Sites complets ») et compteur à droite,
+  // avec le nombre de courses ayant eu lieu ; ligne 2 = progression
   Widget _vueSites() {
     final int n = _plan.numeroVigueur;
     final String? provisoire = _suivi.syntheseProvisoire(n);
+    final int coursesPassees = _coursesPassees();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -694,12 +679,24 @@ class _AccueilScreenState extends State<AccueilScreen>
                             fontWeight: FontWeight.bold)),
                   ],
                 ),
-                Text(
-                    _suivi.statut.isEmpty ? _plan.message : _suivi.statut,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: AppColors.texteSecondaire, fontSize: 12)),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                          _suivi.statut.isEmpty ? _plan.message : _suivi.statut,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              color: AppColors.texteSecondaire, fontSize: 12)),
+                    ),
+                    Text('Courses : $coursesPassees',
+                        maxLines: 1,
+                        style: const TextStyle(
+                            color: AppColors.texte,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold)),
+                  ],
+                ),
               ],
             ),
           ),
@@ -714,7 +711,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                 onAjouter: () => _ajouterSite(Categorie.cotes),
                 onEditer: _editerSite,
                 affichageDe: _suivi.affichage,
-                chiffreDe: (s) => PointsSites.instance.points(s.nom),
+                chiffreDe: (s) => _suivi.compteursDe(s.nom).reponses,
+                couchesDe: (s) => _suivi.compteursDe(s.nom).couches,
               ),
               SectionCategorie(
                 titre: 'MUSIQUE ET STATISTIQUES',
@@ -722,7 +720,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                 onAjouter: () => _ajouterSite(Categorie.musique),
                 onEditer: _editerSite,
                 affichageDe: _suivi.affichage,
-                chiffreDe: (s) => PointsSites.instance.points(s.nom),
+                chiffreDe: (s) => _suivi.compteursDe(s.nom).reponses,
+                couchesDe: (s) => _suivi.compteursDe(s.nom).couches,
               ),
               SectionCategorie(
                 titre: 'SYNTHÈSE DE LA PRESSE',
@@ -730,7 +729,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                 onAjouter: () => _ajouterSite(Categorie.presse),
                 onEditer: _editerSite,
                 affichageDe: _suivi.affichage,
-                chiffreDe: (s) => PointsSites.instance.points(s.nom),
+                chiffreDe: (s) => _suivi.compteursDe(s.nom).reponses,
+                couchesDe: (s) => _suivi.compteursDe(s.nom).couches,
               ),
               SectionCategorie(
                 titre: 'STATS JOCKEYS / ENTRAÎNEURS & ARRIVÉES EN DIRECT',
@@ -738,13 +738,25 @@ class _AccueilScreenState extends State<AccueilScreen>
                 onAjouter: () => _ajouterSite(Categorie.jockeys),
                 onEditer: _editerSite,
                 affichageDe: _suivi.affichage,
-                chiffreDe: (s) => PointsSites.instance.points(s.nom),
+                chiffreDe: (s) => _suivi.compteursDe(s.nom).reponses,
+                couchesDe: (s) => _suivi.compteursDe(s.nom).couches,
               ),
             ],
           ),
         ),
       ],
     );
+  }
+
+  // Nombre de courses ayant eu lieu (les deux courses du jour dont l'arrivée est connue)
+  int _coursesPassees() {
+    final InfosJour? i = _plan.infos;
+    if (i == null) return 0;
+    int n = 0;
+    for (final InfoCourse? c in [i.course1, i.course2]) {
+      if (c != null && c.terminee) n++;
+    }
+    return n;
   }
 
   Widget _vueGrille() {
@@ -1029,8 +1041,6 @@ Widget _groupe(
   );
 }
 
-// Bouton rond : nom de la période, ou compte à rebours (minutes en haut, secondes en bas).
-// Les chiffres du compte à rebours ont la même taille que ceux des ovales.
 Widget _boutonRond(String texte,
     {_Compte? compte, required double largeur}) {
   final double taille = (largeur * 0.38).clamp(11.0, 18.0);
