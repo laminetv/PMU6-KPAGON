@@ -26,6 +26,14 @@ class _EtatLecture {
   List<int> c1 = const [];
   List<int> c2 = const [];
   DateTime? heure;
+  int couches = 0;
+  int reponses = 0;
+}
+
+class CompteursSite {
+  const CompteursSite(this.couches, this.reponses);
+  final int couches;
+  final int reponses;
 }
 
 class SuiviSites extends ChangeNotifier {
@@ -50,13 +58,17 @@ class SuiviSites extends ChangeNotifier {
 
   EtatSite? etat(String nomSite) => _etats[nomSite]?.etat;
 
+  CompteursSite compteursDe(String nomSite) {
+    final _EtatLecture? e = _etats[nomSite];
+    if (e == null) return const CompteursSite(0, 0);
+    return CompteursSite(e.couches, e.reponses);
+  }
+
   List<int> _liste(_EtatLecture e, int n) => n == 1 ? e.c1 : e.c2;
 
   int complets(int n) =>
       _etats.values.where((e) => _liste(e, n).length >= nombreNumeros).length;
 
-  // Sites qui ont répondu avec 6 numéros, plafonnés à 7 :
-  // les 7 qui ont le plus de points, sinon les 7 premiers dans l'ordre de la liste
   List<MapEntry<String, _EtatLecture>> _participants(int n) {
     final List<MapEntry<String, _EtatLecture>> repondus = _etats.entries
         .where((e) =>
@@ -189,7 +201,6 @@ class SuiviSites extends ChangeNotifier {
     }
   }
 
-  // Relit seulement les sites nommés (ceux qui publient tard), sans passage complet
   Future<void> relireSeuls(InfosJour infos, Set<String> noms) async {
     final List<LecteurPronostic> cibles =
         lecteurs.where((l) => noms.contains(l.nomSite)).toList();
@@ -228,7 +239,9 @@ class SuiviSites extends ChangeNotifier {
       if (lire1) {
         final ResultatCourse r = await l.lire(c1, date, adresse);
         resultats.add(r);
+        e.couches++;
         if (r.numeros.length >= nombreNumeros) {
+          e.reponses++;
           e.c1 = r.numeros;
           PointsSites.instance
               .enregistrerProno(c1.reference, l.nomSite, r.numeros);
@@ -239,7 +252,9 @@ class SuiviSites extends ChangeNotifier {
       if (lire2) {
         final ResultatCourse r = await l.lire(c2, date, adresse);
         resultats.add(r);
+        e.couches++;
         if (r.numeros.length >= nombreNumeros) {
+          e.reponses++;
           e.c2 = r.numeros;
           PointsSites.instance
               .enregistrerProno(c2.reference, l.nomSite, r.numeros);
