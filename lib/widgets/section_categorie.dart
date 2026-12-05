@@ -10,7 +10,8 @@ class SectionCategorie extends StatelessWidget {
   final VoidCallback onAjouter;
   final void Function(Site site) onEditer;
   final AffichageSite? Function(Site site)? affichageDe;
-  final int Function(Site site)? chiffreDe;
+  final int Function(Site site)? pointsDe;
+  final int Function(Site site)? reponsesDe;
   final int Function(Site site)? couchesDe;
 
   const SectionCategorie({
@@ -20,7 +21,8 @@ class SectionCategorie extends StatelessWidget {
     required this.onAjouter,
     required this.onEditer,
     this.affichageDe,
-    this.chiffreDe,
+    this.pointsDe,
+    this.reponsesDe,
     this.couchesDe,
   });
 
@@ -64,7 +66,8 @@ class SectionCategorie extends StatelessWidget {
               site: site,
               onAppuiLong: () => onEditer(site),
               affichage: affichageDe?.call(site),
-              chiffre: chiffreDe?.call(site) ?? 0,
+              points: pointsDe?.call(site) ?? 0,
+              reponses: reponsesDe?.call(site) ?? 0,
               couches: couchesDe?.call(site) ?? 0,
             ),
         ],
