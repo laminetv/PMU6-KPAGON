@@ -15,7 +15,7 @@ class CollecteurPrincipal implements LecteurPronostic {
   final String _nomSite;
   final Categorie categorie;
 
-  static const String _googleApiKey = 'REMPLACER_PAR_LA_NOUVELLE_CLE';
+  static const String _googleApiKey = 'AIzaSyDulc0MlG0Wq2nY1nwkRi41Nh82m3HelJQ';
   static const String _googleCx = 'f1499834b9c6d48b7';
   static const int _plafondRequetesJour = 90;
 
@@ -75,7 +75,7 @@ class CollecteurPrincipal implements LecteurPronostic {
     final List<String> urlsConnues = _cacheUrlsCourseSite[cleCache] ?? const [];
     for (final String url in urlsConnues) {
       if (!dejaVues.add(url)) continue;
-      final _ContenuPage? page = await _chargerEnFile(url, cible: cible);
+      final _ContenuPage? page = await _chargerEnFile(url);
       if (page == null) continue;
       auMoinsUnePageAccessible = true;
       final List<int> nums = ExtracteurIntelligent.extraire(
@@ -117,7 +117,7 @@ class CollecteurPrincipal implements LecteurPronostic {
       for (final String url in rep.liens) {
         _memoriserUrl(cleCache, url);
         if (!dejaVues.add(url)) continue;
-        final _ContenuPage? page = await _chargerEnFile(url, cible: cible);
+        final _ContenuPage? page = await _chargerEnFile(url);
         if (page == null) continue;
         auMoinsUnePageAccessible = true;
         final List<int> nums = ExtracteurIntelligent.extraire(
@@ -135,11 +135,10 @@ class CollecteurPrincipal implements LecteurPronostic {
         if (nums.length > meilleurPartiel.length) meilleurPartiel = nums;
       }
     }
-
     for (final String url
         in LocalisateurUrl.candidatsDirects(_nomSite, adresse, cible)) {
       if (!dejaVues.add(url)) continue;
-      final _ContenuPage? page = await _chargerEnFile(url, cible: cible);
+      final _ContenuPage? page = await _chargerEnFile(url);
       if (page == null) continue;
       auMoinsUnePageAccessible = true;
       final List<int> nums = ExtracteurIntelligent.extraire(
@@ -220,7 +219,7 @@ class CollecteurPrincipal implements LecteurPronostic {
     _compteurGoogleJour++;
 
     try {
-      final Uri uri = Uri.https('www.googleapis.com', '/customsearch/v1', {
+      final Uri uri = Uri.https('https://googleapis.com', '/customsearch/v1', {
         'key': _googleApiKey,
         'cx': _googleCx,
         'q': requete,
@@ -263,22 +262,21 @@ class CollecteurPrincipal implements LecteurPronostic {
         modeCotes: modeCotes,
       );
 
-      return _ReponseGoogle(liens: liens, numerosDirects: numerosDirects);
+      return _ReponseGoogle(
+        liens: liens,
+        numerosDirects: numerosDirects,
+      );
     } catch (_) {
       return const _ReponseGoogle(liens: [], numerosDirects: []);
     }
   }
 
-  Future<_ContenuPage?> _chargerEnFile(
-    String url, {
-    CibleLonaci? cible,
-  }) {
+  Future<_ContenuPage?> _chargerEnFile(String url) {
     final Completer<_ContenuPage?> completer = Completer<_ContenuPage?>();
     _fileAttenteWebView = _fileAttenteWebView.then((_) async {
       try {
-        final _ContenuPage? page =
-            await _chargerAvecNavigateur(url, cible: cible);
-        if (!completer.isCompleted) completer.complete(page);
+        final _ContenuPage? res = await _chargerViaWebView(url);
+        if (!completer.isCompleted) completer.complete(res);
       } catch (_) {
         if (!completer.isCompleted) completer.complete(null);
       }
@@ -286,82 +284,81 @@ class CollecteurPrincipal implements LecteurPronostic {
     return completer.future;
   }
 
-  Future<_ContenuPage?> _chargerAvecNavigateur(
-    String url, {
-    CibleLonaci? cible,
-  }) async {
-    final Completer<_ContenuPage?> resultat = Completer<_ContenuPage?>();
-    Timer? minuteur;
-    bool charge = false;
-    final bool estRechercheRapide = url.contains('duckduckgo.com');
+  Future<_ContenuPage?> _chargerViaWebView(String url) async {
+    final Completer<_ContenuPage?> completer = Completer<_ContenuPage?>();
+    HeadlessInAppWebView? headless;
 
-    final HeadlessInAppWebView navigateur = HeadlessInAppWebView(
-      initialUrlRequest: URLRequest(url: WebUri(url)),
-      initialSettings: InAppWebViewSettings(
-        javaScriptEnabled: true,
-        userAgent: _userAgentDesktop,
-        preferredContentMode: UserPreferredContentMode.DESKTOP,
-      ),
-      onLoadStop: (controleur, _) {
-        if (charge) return;
-        charge = true;
-        int essais = 0;
-        minuteur = Timer.periodic(const Duration(milliseconds: 800), (t) async {
-          essais++;
+    try {
+      headless = HeadlessInAppWebView(
+        initialUrlRequest: URLRequest(url: WebUri(url)),
+        initialSettings: InAppWebViewSettings(
+          userAgent: _userAgentDesktop,
+          javaScriptEnabled: true,
+          loadsImagesAutomatically: false,
+          blockNetworkImage: true,
+          cacheEnabled: true,
+        ),
+        onLoadStop: (controller, loadedUrl) async {
           try {
-            final dynamic brutTexte = await controleur.evaluateJavascript(
+            await Future<void>.delayed(const Duration(milliseconds: 1200));
+            final dynamic rawTexte = await controller.evaluateJavascript(
               source: 'document.body ? document.body.innerText : ""',
             );
-            final dynamic brutHtml = await controleur.evaluateJavascript(
+            final dynamic rawHtml = await controller.evaluateJavascript(
               source:
                   'document.documentElement ? document.documentElement.outerHTML : ""',
             );
-            final String texte = brutTexte?.toString() ?? '';
-            final String html = brutHtml?.toString() ?? '';
-
-            if (texte.trim().length > 200 ||
-                essais >= (estRechercheRapide ? 3 : 6)) {
-              t.cancel();
-              if (!resultat.isCompleted) {
-                resultat.complete(_ContenuPage(texte: texte, html: html));
-              }
+            final String texte = rawTexte?.toString() ?? '';
+            final String html = rawHtml?.toString() ?? '';
+            if (!completer.isCompleted) {
+              completer.complete(
+                texte.isEmpty && html.isEmpty
+                    ? null
+                    : _ContenuPage(texte: texte, html: html),
+              );
             }
           } catch (_) {
-            if (essais >= 6) {
-              t.cancel();
-              if (!resultat.isCompleted) resultat.complete(null);
-            }
+            if (!completer.isCompleted) completer.complete(null);
           }
-        });
-      },
-      onReceivedError: (_, __, ___) {
-        if (!resultat.isCompleted) resultat.complete(null);
-      },
-    );
+        },
+        onReceivedError: (controller, request, error) {
+          if (request.isForMainFrame ?? true) {
+            if (!completer.isCompleted) completer.complete(null);
+          }
+        },
+      );
 
-    try {
-      await navigateur.run();
-      return await resultat.future.timeout(
-        Duration(seconds: estRechercheRapide ? 10 : 15),
+      await headless.run();
+      return await completer.future.timeout(
+        const Duration(seconds: 15),
         onTimeout: () => null,
       );
     } catch (_) {
       return null;
     } finally {
-      minuteur?.cancel();
-      await navigateur.dispose();
+      try {
+        await headless?.dispose();
+      } catch (_) {}
     }
   }
 }
 
-class _ContenuPage {
-  const _ContenuPage({required this.texte, required this.html});
-  final String texte;
-  final String html;
-}
-
 class _ReponseGoogle {
-  const _ReponseGoogle({required this.liens, required this.numerosDirects});
+  const _ReponseGoogle({
+    required this.liens,
+    required this.numerosDirects,
+  });
+
   final List<String> liens;
   final List<int> numerosDirects;
+}
+
+class _ContenuPage {
+  const _ContenuPage({
+    required this.texte,
+    required this.html,
+  });
+
+  final String texte;
+  final String html;
 }
