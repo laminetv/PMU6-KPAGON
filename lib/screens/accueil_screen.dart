@@ -22,6 +22,7 @@ import '../theme/app_theme.dart';
 import '../widgets/dialogue_site.dart';
 import '../widgets/section_categorie.dart';
 import 'ecran_code.dart';
+import 'historique_screen.dart';
 
 const Set<String> _sitesSpecifiques = {
   'Genybet',
@@ -179,6 +180,12 @@ class _AccueilScreenState extends State<AccueilScreen>
       MaterialPageRoute(
         builder: (_) => const EcranCode(mode: ModeCode.changement),
       ),
+    );
+  }
+
+  void _ouvrirHistorique() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const HistoriqueScreen()),
     );
   }
 
@@ -512,9 +519,18 @@ class _AccueilScreenState extends State<AccueilScreen>
                         children: [
                           _zone(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 6),
+                                horizontal: 4, vertical: 6),
                             enfant: Row(
                               children: [
+                                IconButton(
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                      minWidth: 28, minHeight: 28),
+                                  icon: const Icon(Icons.menu_book_outlined,
+                                      color: AppColors.texte, size: 20),
+                                  onPressed: _ouvrirHistorique,
+                                ),
+                                const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
                                     dateDuJour(),
@@ -643,8 +659,6 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
-  // Zone 5 : ligne 1 = synthèse provisoire (ou « Sites complets ») et compteur à droite ;
-  // ligne 2 = progression, et nombre de courses ayant eu lieu à droite
   Widget _vueSites() {
     final int n = _plan.numeroVigueur;
     final String? provisoire = _suivi.syntheseProvisoire(n);
@@ -752,7 +766,6 @@ class _AccueilScreenState extends State<AccueilScreen>
     );
   }
 
-  // Nombre de courses ayant eu lieu (arrivée connue)
   int _coursesPassees() {
     final InfosJour? i = _plan.infos;
     if (i == null) return 0;
