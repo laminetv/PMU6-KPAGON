@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 class CarteSite extends StatelessWidget {
   final Site site;
   final int chiffre;
+  final int couches;
   final VoidCallback onAppuiLong;
   final AffichageSite? affichage;
 
@@ -14,10 +15,10 @@ class CarteSite extends StatelessWidget {
     required this.site,
     required this.onAppuiLong,
     this.chiffre = 0,
+    this.couches = 0,
     this.affichage,
   });
 
-  // Résultat du site : numéros en gros caractères, heure de lecture en petit
   Widget _resultat(AffichageSite a) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -63,25 +64,6 @@ class CarteSite extends StatelessWidget {
         ),
         child: Row(
           children: [
-            // Pastille d'état avec le chiffre
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: site.etat.couleur,
-              ),
-              child: Text(
-                '$chiffre',
-                style: const TextStyle(
-                  color: AppColors.texte,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -115,6 +97,37 @@ class CarteSite extends StatelessWidget {
                     _resultat(affichage!),
                 ],
               ),
+            ),
+            const SizedBox(width: 10),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: site.etat.couleur,
+                  ),
+                  child: Text(
+                    '$chiffre',
+                    style: const TextStyle(
+                      color: AppColors.texte,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$chiffre/$couches',
+                  style: const TextStyle(
+                    color: AppColors.texteSecondaire,
+                    fontSize: 10,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
