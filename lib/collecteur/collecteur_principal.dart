@@ -15,7 +15,7 @@ class CollecteurPrincipal implements LecteurPronostic {
 
   static const String _userAgentDesktop =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-      '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+      '(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
   static const int _maxLiensParRecherche = 3;
 
@@ -51,23 +51,64 @@ class CollecteurPrincipal implements LecteurPronostic {
     String adresse,
   ) async {
     final CibleLonaci cible = CibleLonaci.depuisCourse(course, date);
-    final List<String> candidats =
-        LocalisateurUrl.candidatsPour(_nomSite, adresse, cible);
+    final List<String> candidats = LocalisateurUrl.candidatsPour(
+      _nomSite,
+      adresse,
+      cible,
+      categorie: categorie,
+    );
     final bool modeCotes = categorie == Categorie.cotes;
     final String domaine = _domaineDe(adresse);
 
     final Set<String> dejaVues = {};
     bool auMoinsUnePageAccessible = false;
+    List<int> meilleurPartiel = const [];
 
     for (final String candidat in candidats) {
-      final List<String> pages = LocalisateurUrl.estRecherche(candidat)
-          ? await _liensDeRecherche(candidat, domaine)
-          : [candidat];
+      if (LocalisateurUrl.estRecherche(candidat)) {
+        final _ResultatRecherche recherche =
+            await _analyserRecherche(candidat, domaine, cible, modeCotes);
 
-      for (final String url in pages) {
-        if (!dejaVues.add(url)) continue;
+        if (recherche.numerosDirects.length >= 6) {
+          return ResultatCourse.numeros(
+            EtatSite.accessibleAvecPronostic,
+            recherche.numerosDirects.take(8).toList(),
+          );
+        }
+        if (recherche.numerosDirects.length > meilleurPartiel.length) {
+          meilleurPartiel = recherche.numerosDirects;
+        }
 
-        final _ContenuPage? page = await _chargerAvecNavigateur(url);
+        for (final String url in recherche.liens) {
+          if (!dejaVues.add(url)) continue;
+
+          final _ContenuPage? page =
+              await _chargerAvecNavigateur(url, cible: cible);
+          if (page == null) continue;
+          auMoinsUnePageAccessible = true;
+
+          final List<int> numeros = ExtracteurIntelligent.extraire(
+            page.texte,
+            page.html,
+            cible,
+            modeCotes: modeCotes,
+          );
+
+          if (numeros.length >= 6) {
+            return ResultatCourse.numeros(
+              EtatSite.accessibleAvecPronostic,
+              numeros.take(8).toList(),
+            );
+          }
+          if (numeros.length > meilleurPartiel.length) {
+            meilleurPartiel = numeros;
+          }
+        }
+      } else {
+        if (!dejaVues.add(candidat)) continue;
+
+        final _ContenuPage? page =
+            await _chargerAvecNavigateur(candidat, cible: cible);
         if (page == null) continue;
         auMoinsUnePageAccessible = true;
 
@@ -81,10 +122,21 @@ class CollecteurPrincipal implements LecteurPronostic {
         if (numeros.length >= 6) {
           return ResultatCourse.numeros(
             EtatSite.accessibleAvecPronostic,
-            numeros.take(6).toList(),
+            numeros.take(8).toList(),
           );
         }
+        if (numeros.length > meilleurPartiel.length) {
+          meilleurPartiel = numeros;
+        }
       }
+    }
+
+    // Si aucun pronostic complet (>= 6) n'a été trouvé, on garde un pronostic partiel (3 à 5 chevaux)
+    if (meilleurPartiel.length >= 3) {
+      return ResultatCourse.numeros(
+        EtatSite.accessibleAvecPronostic,
+        meilleurPartiel,
+      );
     }
 
     return ResultatCourse(
@@ -94,14 +146,33 @@ class CollecteurPrincipal implements LecteurPronostic {
     );
   }
 
-  Future<List<String>> _liensDeRecherche(
+  Future<_ResultatRecherche> _analyserRecherche(
     String urlRecherche,
     String domaine,
+    CibleLonaci cible,
+    bool modeCotes,
   ) async {
-    if (domaine.isEmpty) return const [];
-    final _ContenuPage? page = await _chargerAvecNavigateur(urlRecherche);
-    if (page == null) return const [];
+    if (domaine.isEmpty) {
+      return const _ResultatRecherche(liens: [], numerosDirects: []);
+    }
 
+    // Petite pause anti-blocage entre deux recherches DuckDuckGo
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+
+    final _ContenuPage? page = await _chargerAvecNavigateur(urlRecherche);
+    if (page == null) {
+      return const _ResultatRecherche(liens: [], numerosDirects: []);
+    }
+
+    // 1. Extraction directe depuis les résumés (snippets) de recherche
+    final List<int> numerosSnippets = ExtracteurIntelligent.extraire(
+      page.texte,
+      page.html,
+      cible,
+      modeCotes: modeCotes,
+    );
+
+    // 2. Extraction des liens vers le site cible
     final List<String> liens = [];
     final RegExp balise = RegExp(r'<a\b([^>]*)>', caseSensitive: false);
     final RegExp href = RegExp(r'href="([^"]+)"');
@@ -123,7 +194,11 @@ class CollecteurPrincipal implements LecteurPronostic {
       }
       if (liens.length >= _maxLiensParRecherche) break;
     }
-    return liens;
+
+    return _ResultatRecherche(
+      liens: liens,
+      numerosDirects: numerosSnippets,
+    );
   }
 
   static String _lienReel(String href) {
@@ -147,7 +222,10 @@ class CollecteurPrincipal implements LecteurPronostic {
         .replaceFirst(RegExp(r'^www\.'), '');
   }
 
-  Future<_ContenuPage?> _chargerAvecNavigateur(String url) async {
+  Future<_ContenuPage?> _chargerAvecNavigateur(
+    String url, {
+    CibleLonaci? cible,
+  }) async {
     final Completer<_ContenuPage?> resultat = Completer<_ContenuPage?>();
     Timer? minuteur;
     bool charge = false;
@@ -164,7 +242,7 @@ class CollecteurPrincipal implements LecteurPronostic {
         if (charge) return;
         charge = true;
         int essais = 0;
-        minuteur = Timer.periodic(const Duration(milliseconds: 800), (t) async {
+        minuteur = Timer.periodic(const Duration(milliseconds: 900), (t) async {
           essais++;
           try {
             final dynamic brutTexte = await controleur.evaluateJavascript(
@@ -177,8 +255,21 @@ class CollecteurPrincipal implements LecteurPronostic {
             final String texte = brutTexte?.toString() ?? '';
             final String html = brutHtml?.toString() ?? '';
 
-            if (texte.trim().length > 200 ||
-                essais >= (estRechercheRapide ? 3 : 6)) {
+            bool pret = false;
+            if (estRechercheRapide) {
+              pret = texte.trim().length > 250 || essais >= 3;
+            } else {
+              final String norm = normaliser(texte);
+              final bool aContenuCourse = cible != null &&
+                  (norm.contains('r${cible.reunion}c${cible.course}') ||
+                      norm.contains(normaliser(cible.hippodrome)) ||
+                      norm.contains(normaliser(cible.nomPrix)));
+              // Attendre au moins 2 cycles (1,8s) pour laisser le JS injecter les cotes
+              pret = (aContenuCourse && essais >= 2 && texte.length > 600) ||
+                  essais >= 6;
+            }
+
+            if (pret) {
               t.cancel();
               if (!resultat.isCompleted) {
                 resultat.complete(_ContenuPage(texte: texte, html: html));
@@ -200,7 +291,7 @@ class CollecteurPrincipal implements LecteurPronostic {
     try {
       await navigateur.run();
       return await resultat.future.timeout(
-        Duration(seconds: estRechercheRapide ? 10 : 15),
+        Duration(seconds: estRechercheRapide ? 12 : 18),
         onTimeout: () => null,
       );
     } catch (_) {
@@ -212,8 +303,13 @@ class CollecteurPrincipal implements LecteurPronostic {
   }
 }
 
-class _ContenuPage {
-  const _ContenuPage({required this.texte, required this.html});
-  final String texte;
-  final String html;
+class _ResultatRecherche {
+  const _ResultatRecherche({
+    required this.liens,
+    required this.numerosDirects,
+  });
+  final List<String> liens;
+  final List<int> numerosDirects;
 }
+
+class _ContenuPage {
