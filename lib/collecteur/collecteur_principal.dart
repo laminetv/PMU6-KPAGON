@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/site.dart';
 import '../services/lecteur_pronostic.dart';
 import '../services/lecteur_site.dart';
@@ -18,6 +19,9 @@ class CollecteurPrincipal implements LecteurPronostic {
   static const String _googleApiKey = 'AIzaSyDulc0MlG0Wq2nY1nwkRi41Nh82m3HelJQ';
   static const String _googleCx = 'f1499834b9c6d48b7';
   static const int _plafondRequetesJour = 90;
+  static const int _seuilEcart = 5;
+  static const String _cleEtat = 'collecteur_etat_v1';
+  static const Set<String> _sitesProteges = {'Equidia'};
 
   static const String _userAgentDesktop =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -30,8 +34,48 @@ class CollecteurPrincipal implements LecteurPronostic {
   static final Map<String, List<String>> _cacheUrlsCourseSite = {};
   static final Map<String, DateTime> _derniereRequeteGoogle = {};
 
+  static final Map<String, int> _echecsParSite = {};
+  static final Map<String, String> _dernierJourEchec = {};
+  static bool _etatCharge = false;
+
   @override
   String get nomSite => _nomSite;
+
+  static bool estEcarte(String nomSite) =>
+      (_echecsParSite[nomSite] ?? 0) >= _seuilEcart;
+
+  static Future<void> reactiver(String nomSite) async {
+    _echecsParSite.remove(nomSite);
+    _dernierJourEchec.remove(nomSite);
+    await _sauverEtat();
+  }
+
+  static Future<void> _chargerEtat() async {
+    if (_etatCharge) return;
+    _etatCharge = true;
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? brut = prefs.getString(_cleEtat);
+      if (brut == null) return;
+      final Map<String, dynamic> m = jsonDecode(brut) as Map<String, dynamic>;
+      final Map<String, dynamic> e =
+          Map<String, dynamic>.from(m['echecs'] as Map? ?? {});
+      e.forEach((k, v) => _echecsParSite[k] = (v as num).toInt());
+      final Map<String, dynamic> j =
+          Map<String, dynamic>.from(m['jours'] as Map? ?? {});
+      j.forEach((k, v) => _dernierJourEchec[k] = v as String);
+    } catch (_) {}
+  }
+
+  static Future<void> _sauverEtat() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _cleEtat,
+        jsonEncode({'echecs': _echecsParSite, 'jours': _dernierJourEchec}),
+      );
+    } catch (_) {}
+  }
 
   static void _verifierJour(DateTime date) {
     final String cleJour = '${date.year}-${date.month}-${date.day}';
@@ -57,6 +101,37 @@ class CollecteurPrincipal implements LecteurPronostic {
   }
 
   Future<ResultatCourse> _executerLecture(
+    InfoCourse course,
+    DateTime date,
+    String adresse,
+  ) async {
+    await _chargerEtat();
+    final bool protege = _sitesProteges.contains(_nomSite);
+    if (!protege && estEcarte(_nomSite)) {
+      return const ResultatCourse(EtatSite.inaccessible);
+    }
+
+    final ResultatCourse r = await _lectureBrute(course, date, adresse);
+
+    if (r.numeros.length >= 6) {
+      _echecsParSite.remove(_nomSite);
+      _dernierJourEchec.remove(_nomSite);
+      await _sauverEtat();
+    } else if (!protege) {
+      await _compterEchec(date);
+    }
+    return r;
+  }
+
+  Future<void> _compterEchec(DateTime date) async {
+    final String jour = '${date.year}-${date.month}-${date.day}';
+    if (_dernierJourEchec[_nomSite] == jour) return;
+    _dernierJourEchec[_nomSite] = jour;
+    _echecsParSite[_nomSite] = (_echecsParSite[_nomSite] ?? 0) + 1;
+    await _sauverEtat();
+  }
+
+  Future<ResultatCourse> _lectureBrute(
     InfoCourse course,
     DateTime date,
     String adresse,
@@ -135,6 +210,7 @@ class CollecteurPrincipal implements LecteurPronostic {
         if (nums.length > meilleurPartiel.length) meilleurPartiel = nums;
       }
     }
+
     for (final String url
         in LocalisateurUrl.candidatsDirects(_nomSite, adresse, cible)) {
       if (!dejaVues.add(url)) continue;
@@ -215,11 +291,8 @@ class CollecteurPrincipal implements LecteurPronostic {
       return const _ReponseGoogle(liens: [], numerosDirects: []);
     }
 
-    _derniereRequeteGoogle[requete] = maintenant;
-    _compteurGoogleJour++;
-
     try {
-      final Uri uri = Uri.https('https://googleapis.com', '/customsearch/v1', {
+      final Uri uri = Uri.https('www.googleapis.com', '/customsearch/v1', {
         'key': _googleApiKey,
         'cx': _googleCx,
         'q': requete,
@@ -229,9 +302,12 @@ class CollecteurPrincipal implements LecteurPronostic {
 
       final http.Response res =
           await http.get(uri).timeout(const Duration(seconds: 12));
+
+      _derniereRequeteGoogle[requete] = maintenant;
       if (res.statusCode != 200) {
         return const _ReponseGoogle(liens: [], numerosDirects: []);
       }
+      _compteurGoogleJour++;
 
       final Map<String, dynamic> data =
           jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
@@ -262,10 +338,7 @@ class CollecteurPrincipal implements LecteurPronostic {
         modeCotes: modeCotes,
       );
 
-      return _ReponseGoogle(
-        liens: liens,
-        numerosDirects: numerosDirects,
-      );
+      return _ReponseGoogle(liens: liens, numerosDirects: numerosDirects);
     } catch (_) {
       return const _ReponseGoogle(liens: [], numerosDirects: []);
     }
