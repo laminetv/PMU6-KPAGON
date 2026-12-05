@@ -146,9 +146,13 @@ class _AccueilScreenState extends State<AccueilScreen>
     _suivi = SuiviSites(_tousLesLecteurs(), _adresseDe);
     _plan = Planificateur(LecteurLonacionline(), _suivi);
     _plan.addListener(_surPlan);
-    // Rafraîchit les comptes à rebours chaque seconde
+    // Rafraîchit les comptes à rebours chaque seconde, seulement quand cet écran est
+    // l'écran actif : pendant qu'un dialogue est ouvert, la page n'est pas reconstruite
     _horloge = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      final ModalRoute<dynamic>? route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) return;
+      setState(() {});
     });
     StockageSites.charger().then((s) {
       if (!mounted) return;
