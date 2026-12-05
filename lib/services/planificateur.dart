@@ -76,6 +76,13 @@ class Planificateur extends ChangeNotifier {
   static const int _tardifFinMin = 5;
   static const Duration _tardifIntervalle = Duration(minutes: 2);
 
+  // Recherche d'une période : de 16 min avant son heure jusqu'à 10 min après
+  static const int _avanceRecherche = 16;
+  static const int _graceRecherche = 10;
+  // Recherche de la dernière minute : de 10 min avant le moment jusqu'à 5 min après
+  static const int _avanceDM = 10;
+  static const int _graceDM = 5;
+
   List<List<int>> ligne(String cle) => _lignes[cle] ?? const [];
 
   EtatEtape etape(int n) => _etapes[n] ?? EtatEtape.attente;
@@ -134,9 +141,10 @@ class Planificateur extends ChangeNotifier {
     _cycle();
   }
 
-  Future<void> forcer() => _cycle();
+  // Actualisation manuelle : les sites sont relus même hors fenêtre
+  Future<void> forcer() => _cycle(manuel: true);
 
-  Future<void> relancerSites() => _cycle(avecLonaci: false);
+  Future<void> relancerSites() => _cycle(avecLonaci: false, manuel: true);
 
   void _surSiteLu() {
     if (_arrete) return;
@@ -186,7 +194,6 @@ class Planificateur extends ChangeNotifier {
     } catch (_) {}
   }
 
-  // Historique : une entrée par course terminée, conservée 60 jours
   Future<void> _enregistrerHistorique(InfoCourse c) async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -226,7 +233,47 @@ class Planificateur extends ChangeNotifier {
     _enregistrerHistorique(c);
   }
 
-  Future<void> _cycle({bool avecLonaci = true}) async {
+  // Vrai si la course donnée est dans une fenêtre de recherche :
+  // une période non figée, ou la dernière minute non traitée
+  bool _fenetreOuverte(InfoCourse c, DateTime maintenant) {
+    final DateTime? d = CalendrierLectures.depart(c, maintenant);
+    if (d == null || !maintenant.isBefore(d)) return false;
+
+    for (final MapEntry<String, Duration> p in _periodes.entries) {
+      if (_figees.contains(p.key)) continue;
+      final DateTime periode = d.subtract(p.value);
+      final DateTime debut =
+          periode.subtract(const Duration(minutes: _avanceRecherche));
+      final DateTime fin =
+          periode.add(const Duration(minutes: _graceRecherche));
+      if (!maintenant.isBefore(debut) && maintenant.isBefore(fin)) {
+        return true;
+      }
+    }
+
+    for (final int m in _minutesDM) {
+      if (_dmTraitees.contains(m)) continue;
+      final DateTime moment = d.subtract(Duration(minutes: m));
+      final DateTime debut =
+          moment.subtract(const Duration(minutes: _avanceDM));
+      final DateTime fin = moment.add(const Duration(minutes: _graceDM));
+      if (!maintenant.isBefore(debut) && maintenant.isBefore(fin)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  InfoCourse? _courseVigueur() {
+    final InfosJour? i = infos;
+    if (i == null) return null;
+    final int n = numeroCourseVigueur(i);
+    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
+    if (c == null || c.terminee) return null;
+    return c;
+  }
+
+  Future<void> _cycle({bool avecLonaci = true, bool manuel = false}) async {
     if (enCours) return;
     enCours = true;
     message = avecLonaci ? 'Lecture en cours…' : 'Lecture des sites…';
@@ -255,7 +302,7 @@ class Planificateur extends ChangeNotifier {
       _marquerPeriodesPassees();
     }
 
-    await _passageSites();
+    await _passageSites(forcer: manuel);
 
     if (avecLonaci) {
       final DateTime suivante = _suivante(lonaciOk);
@@ -284,9 +331,19 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  Future<void> _passageSites() async {
+  // Passage des sites : seulement dans une fenêtre de recherche, sauf actualisation manuelle
+  Future<void> _passageSites({bool forcer = false}) async {
     final InfosJour? i = infos;
     if (i == null || (i.course1 == null && i.course2 == null)) return;
+
+    if (!forcer) {
+      final InfoCourse? c = _courseVigueur();
+      if (c == null || !_fenetreOuverte(c, DateTime.now())) {
+        _prevenir();
+        return;
+      }
+    }
+
     _sitesEnCours = true;
     _etape(2, EtatEtape.enCours, 'Lecture des sites…');
     _prevenir();
@@ -341,13 +398,33 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  void _programmerPeriodes() {
-    _minuteurPeriode?.cancel();
+  // Au premier cycle après un démarrage, les périodes déjà passées sans donnée
+  // sauvegardée sont marquées faites (vides)
+  void _marquerPeriodesPassees() {
     final InfosJour? i = infos;
-    if (i == null || _arrete) return;
+    if (i == null) return;
     final int n = numeroCourseVigueur(i);
     final InfoCourse? c = n == 1 ? i.course1 : i.course2;
     if (c == null || c.terminee) return;
+    _verifierCourse(c);
+
+    final DateTime maintenant = DateTime.now();
+    final DateTime? d = CalendrierLectures.depart(c, maintenant);
+    if (d == null) return;
+
+    for (final MapEntry<String, Duration> p in _periodes.entries) {
+      if (_figees.contains(p.key)) continue;
+      if (!maintenant.isBefore(d.subtract(p.value))) {
+        _figees.add(p.key);
+      }
+    }
+    _sauver();
+  }
+
+  void _programmerPeriodes() {
+    _minuteurPeriode?.cancel();
+    final InfoCourse? c = _courseVigueur();
+    if (c == null || _arrete) return;
     final DateTime maintenant = DateTime.now();
     final DateTime? d = CalendrierLectures.depart(c, maintenant);
     if (d == null) return;
@@ -358,7 +435,7 @@ class Planificateur extends ChangeNotifier {
       if (_figees.contains(p.key)) continue;
       final DateTime periode = d.subtract(p.value);
       final DateTime lancement =
-          periode.subtract(const Duration(minutes: 16));
+          periode.subtract(const Duration(minutes: _avanceRecherche));
       final DateTime evenement;
       final bool estPassage;
       if (lancement.isAfter(maintenant)) {
@@ -367,9 +444,15 @@ class Planificateur extends ChangeNotifier {
       } else if (periode.isAfter(maintenant)) {
         evenement = periode;
         estPassage = false;
-      } else {
+      } else if (periode
+          .add(const Duration(minutes: _graceRecherche))
+          .isAfter(maintenant)) {
+        // Période passée depuis peu, encore dans sa fenêtre : passage immédiat
         evenement = maintenant;
         estPassage = true;
+      } else {
+        // Période passée depuis trop longtemps : on ne la relance pas
+        continue;
       }
       if (quand == null || evenement.isBefore(quand)) {
         quand = evenement;
@@ -401,11 +484,11 @@ class Planificateur extends ChangeNotifier {
   }
 
   void _finPassage() {
+    final InfoCourse? c = _courseVigueur();
+    if (c == null) return;
     final InfosJour? i = infos;
     if (i == null) return;
     final int n = numeroCourseVigueur(i);
-    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
-    if (c == null || c.terminee) return;
     _verifierCourse(c);
 
     final DateTime maintenant = DateTime.now();
@@ -490,7 +573,8 @@ class Planificateur extends ChangeNotifier {
 
     final int m = aVenir.first;
     final DateTime moment = d.subtract(Duration(minutes: m));
-    final DateTime lancement = moment.subtract(const Duration(minutes: 10));
+    final DateTime lancement =
+        moment.subtract(const Duration(minutes: _avanceDM));
     final DateTime debut =
         lancement.isAfter(maintenant) ? lancement : maintenant;
 
@@ -505,11 +589,10 @@ class Planificateur extends ChangeNotifier {
       _minuteurDM = Timer(const Duration(minutes: 1), () => _passageDM(m));
       return;
     }
+    final InfoCourse? c = _courseVigueur();
     final InfosJour? i = infos;
-    if (i == null) return;
+    if (c == null || i == null) return;
     final int n = numeroCourseVigueur(i);
-    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
-    if (c == null || c.terminee) return;
 
     enCours = true;
     _dmTravail = true;
@@ -565,11 +648,10 @@ class Planificateur extends ChangeNotifier {
   void _programmerTardifs() {
     if (_arrete) return;
     if (_minuteurTardif?.isActive ?? false) return;
+    final InfoCourse? c = _courseVigueur();
     final InfosJour? i = infos;
-    if (i == null) return;
+    if (c == null || i == null) return;
     final int n = numeroCourseVigueur(i);
-    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
-    if (c == null || c.terminee) return;
 
     final DateTime maintenant = DateTime.now();
     final DateTime? d = CalendrierLectures.depart(c, maintenant);
@@ -598,7 +680,10 @@ class Planificateur extends ChangeNotifier {
   Future<void> _relireTardifs(int n) async {
     if (_arrete || _sitesEnCours) return;
     final InfosJour? i = infos;
-    if (i == null) return;
+    final InfoCourse? c = _courseVigueur();
+    if (i == null || c == null) return;
+    // Hors fenêtre, pas de relecture (économie de quota)
+    if (!_fenetreOuverte(c, DateTime.now())) return;
 
     _sitesEnCours = true;
     _prevenir();
@@ -669,7 +754,6 @@ class Planificateur extends ChangeNotifier {
       await _passageSites();
     }
 
-    // Arrivée connue : la course terminée est enregistrée dans l'historique
     _verifierHistorique(infos?.course1);
     _verifierHistorique(infos?.course2);
 
