@@ -131,7 +131,6 @@ class CollecteurPrincipal implements LecteurPronostic {
       }
     }
 
-    // Si aucun pronostic complet (>= 6) n'a été trouvé, on garde un pronostic partiel (3 à 5 chevaux)
     if (meilleurPartiel.length >= 3) {
       return ResultatCourse.numeros(
         EtatSite.accessibleAvecPronostic,
@@ -156,7 +155,6 @@ class CollecteurPrincipal implements LecteurPronostic {
       return const _ResultatRecherche(liens: [], numerosDirects: []);
     }
 
-    // Petite pause anti-blocage entre deux recherches DuckDuckGo
     await Future<void>.delayed(const Duration(milliseconds: 600));
 
     final _ContenuPage? page = await _chargerAvecNavigateur(urlRecherche);
@@ -164,7 +162,6 @@ class CollecteurPrincipal implements LecteurPronostic {
       return const _ResultatRecherche(liens: [], numerosDirects: []);
     }
 
-    // 1. Extraction directe depuis les résumés (snippets) de recherche
     final List<int> numerosSnippets = ExtracteurIntelligent.extraire(
       page.texte,
       page.html,
@@ -172,7 +169,6 @@ class CollecteurPrincipal implements LecteurPronostic {
       modeCotes: modeCotes,
     );
 
-    // 2. Extraction des liens vers le site cible
     final List<String> liens = [];
     final RegExp balise = RegExp(r'<a\b([^>]*)>', caseSensitive: false);
     final RegExp href = RegExp(r'href="([^"]+)"');
@@ -264,7 +260,6 @@ class CollecteurPrincipal implements LecteurPronostic {
                   (norm.contains('r${cible.reunion}c${cible.course}') ||
                       norm.contains(normaliser(cible.hippodrome)) ||
                       norm.contains(normaliser(cible.nomPrix)));
-              // Attendre au moins 2 cycles (1,8s) pour laisser le JS injecter les cotes
               pret = (aContenuCourse && essais >= 2 && texte.length > 600) ||
                   essais >= 6;
             }
@@ -272,7 +267,7 @@ class CollecteurPrincipal implements LecteurPronostic {
             if (pret) {
               t.cancel();
               if (!resultat.isCompleted) {
-                resultat.complete(_ContenuPage(texte: texte, html: html));
+                resultat.complete(_ContenuPage(texte, html));
               }
             }
           } catch (_) {
@@ -304,12 +299,18 @@ class CollecteurPrincipal implements LecteurPronostic {
 }
 
 class _ResultatRecherche {
+  final List<String> liens;
+  final List<int> numerosDirects;
+
   const _ResultatRecherche({
     required this.liens,
     required this.numerosDirects,
   });
-  final List<String> liens;
-  final List<int> numerosDirects;
 }
 
 class _ContenuPage {
+  final String texte;
+  final String html;
+
+  const _ContenuPage(this.texte, this.html);
+}
