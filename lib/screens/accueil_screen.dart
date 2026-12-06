@@ -26,6 +26,7 @@ import 'historique_screen.dart';
 
 const String _telephone = '+235  05 05 71 72 73';
 const Color _couleurTelephone = Color(0xFF1E88E5);
+const Color _couleurHeureCourse = Color(0xFFE53935);
 
 const Set<String> _sitesSpecifiques = {
   'Genybet',
@@ -431,16 +432,33 @@ class _AccueilScreenState extends State<AccueilScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '${c.hippodrome}  ·  ${c.heure}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.texteSecondaire,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  height: 1.0,
-                ),
+              Row(
+                children: [
+                  Text(
+                    c.heure,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: _couleurHeureCourse,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      height: 1.0,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      c.hippodrome,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.texteSecondaire,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        height: 1.0,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               Text(
                 c.nom,
@@ -565,13 +583,13 @@ class _AccueilScreenState extends State<AccueilScreen>
                                   children: const [
                                     SizedBox(width: 8),
                                     Icon(Icons.phone,
-                                        color: _couleurTelephone, size: 12),
-                                    SizedBox(width: 4),
+                                        color: _couleurTelephone, size: 16),
+                                    SizedBox(width: 6),
                                     Text(
                                       _telephone,
                                       style: TextStyle(
                                         color: _couleurTelephone,
-                                        fontSize: 12,
+                                        fontSize: 16,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
