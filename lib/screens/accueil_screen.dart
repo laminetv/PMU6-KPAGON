@@ -48,7 +48,6 @@ List<LecteurPronostic> _tousLesLecteurs() {
 }
 
 const Map<String, List<int>> _fenetres = {
-  'H4': [240, 180],
   'H3': [180, 120],
   'H2': [120, 60],
   'H1': [60, 45],
@@ -56,7 +55,6 @@ const Map<String, List<int>> _fenetres = {
 };
 
 const Map<String, int> _duree = {
-  'H4': 60,
   'H3': 60,
   'H2': 60,
   'H1': 60,
@@ -879,15 +877,6 @@ class _AccueilScreenState extends State<AccueilScreen>
                     bouton: 'H3',
                     compte: _compte('H3', depart, maintenant),
                     contenu: _plan.ligne('H3'),
-                    largeur: largeur,
-                    hauteur: hauteur,
-                    trait: true),
-                _ligne(
-                    groupes: const [3, 3],
-                    base: false,
-                    bouton: 'H4',
-                    compte: _compte('H4', depart, maintenant),
-                    contenu: _plan.ligne('H4'),
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: false),
