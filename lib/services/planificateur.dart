@@ -28,8 +28,10 @@ class Planificateur extends ChangeNotifier {
   final Set<String> _figees = {};
   final Set<int> _dmTraitees = {};
   String _refSynthese = '';
-  // Dernière synthèse provisoire (classement des numéros), sauvegardée
   List<int> _dernierClassement = const [];
+
+  // Ligne « Outsider · Toca » : numéros cités par 2 sites ou plus, hors synthèse
+  List<int> _toca = const [];
 
   bool _dmTravail = false;
   bool _sitesEnCours = false;
@@ -64,8 +66,8 @@ class Planificateur extends ChangeNotifier {
   static const String _cleHistorique = 'historique_v1';
   static const int _joursHistorique = 60;
 
+  // H4 retiré : le départ se fait à H3
   static const Map<String, Duration> _periodes = {
-    'H4': Duration(hours: 4),
     'H3': Duration(hours: 3),
     'H2': Duration(hours: 2),
     'H1': Duration(hours: 1),
@@ -78,14 +80,15 @@ class Planificateur extends ChangeNotifier {
   static const int _tardifFinMin = 5;
   static const Duration _tardifIntervalle = Duration(minutes: 2);
 
-  // Recherche d'une période : de 16 min avant son heure jusqu'à 10 min après
   static const int _avanceRecherche = 16;
   static const int _graceRecherche = 10;
-  // Recherche de la dernière minute : de 10 min avant le moment jusqu'à 5 min après
   static const int _avanceDM = 10;
   static const int _graceDM = 5;
 
-  List<List<int>> ligne(String cle) => _lignes[cle] ?? const [];
+  List<List<int>> ligne(String cle) {
+    if (cle == 'TOCA') return _toca.isEmpty ? const [] : [_toca];
+    return _lignes[cle] ?? const [];
+  }
 
   EtatEtape etape(int n) => _etapes[n] ?? EtatEtape.attente;
 
@@ -143,7 +146,6 @@ class Planificateur extends ChangeNotifier {
     _cycle();
   }
 
-  // Actualisation manuelle : les sites sont relus même hors fenêtre
   Future<void> forcer() => _cycle(manuel: true);
 
   Future<void> relancerSites() => _cycle(avecLonaci: false, manuel: true);
@@ -178,6 +180,7 @@ class Planificateur extends ChangeNotifier {
         ..addAll(List<int>.from(m['dmTraitees'] as List));
       _dernierClassement =
           List<int>.from(m['dernierClassement'] as List? ?? const []);
+      _toca = List<int>.from(m['toca'] as List? ?? const []);
       _jour = dateDuJour();
     } catch (_) {}
   }
@@ -194,11 +197,13 @@ class Planificateur extends ChangeNotifier {
           'figees': _figees.toList(),
           'dmTraitees': _dmTraitees.toList(),
           'dernierClassement': _dernierClassement,
+          'toca': _toca,
         }),
       );
     } catch (_) {}
   }
 
+  // Historique : enregistré dès que l'arrivée est affichée, avec les placements présents
   Future<void> _enregistrerHistorique(InfoCourse c) async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -215,8 +220,9 @@ class Planificateur extends ChangeNotifier {
           'reference': c.reference,
           'arrivee': c.arrivee,
           'lignes': {
-            for (final String k in ['DM', 'H1', 'H2', 'H3', 'H4'])
+            for (final String k in ['DM', 'H1', 'H2', 'H3'])
               k: _lignes[k] ?? const [],
+            'TOCA': _toca.isEmpty ? const [] : [_toca],
           },
         });
       }
@@ -238,8 +244,6 @@ class Planificateur extends ChangeNotifier {
     _enregistrerHistorique(c);
   }
 
-  // Vrai si la course donnée est dans une fenêtre de recherche :
-  // une période non figée, ou la dernière minute non traitée
   bool _fenetreOuverte(InfoCourse c, DateTime maintenant) {
     final DateTime? d = CalendrierLectures.depart(c, maintenant);
     if (d == null || !maintenant.isBefore(d)) return false;
@@ -336,7 +340,6 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  // Passage des sites : seulement dans une fenêtre de recherche, sauf actualisation manuelle
   Future<void> _passageSites({bool forcer = false}) async {
     final InfosJour? i = infos;
     if (i == null || (i.course1 == null && i.course2 == null)) return;
@@ -366,6 +369,7 @@ class Planificateur extends ChangeNotifier {
       'Sites complets : $complets sur ${suivi.total}',
     );
     _finPassage();
+    _majToca(numeroCourseVigueur(i));
     _prevenir();
     _sauver();
   }
@@ -401,13 +405,10 @@ class Planificateur extends ChangeNotifier {
     _dmTraitees.clear();
     _dmChangementJusquA = null;
     _dernierClassement = const [];
+    _toca = const [];
     _sauver();
   }
 
-  // Au premier cycle après un démarrage, les périodes passées sans donnée
-  // reçoivent la dernière synthèse provisoire sauvegardée (si elle existe),
-  // sinon elles sont marquées faites (vides). La période en cours et les
-  // suivantes restent en attente.
   void _marquerPeriodesPassees() {
     final InfosJour? i = infos;
     if (i == null) return;
@@ -537,6 +538,27 @@ class Planificateur extends ChangeNotifier {
   List<int> _classement(int n) {
     final Set<int> exclus = _exclus(n);
     return suivi.classement(n).where((k) => !exclus.contains(k)).toList();
+  }
+
+  // Ligne « Outsider · Toca » : numéros cités par au moins 2 sites, hors des 6
+  // de la synthèse, classés par nombre de sites qui les citent (6 au maximum).
+  // Non figée : recalculée à chaque passage.
+  void _majToca(int n) {
+    if (suivi.complets(n) < 1) return;
+    final List<int> synthese = _classement(n).take(6).toList();
+    final List<int> hors = suivi
+        .comptes(n)
+        .entries
+        .where((e) => e.value >= 2 && !synthese.contains(e.key))
+        .map((e) => e.key)
+        .toList()
+      ..sort((a, b) {
+        final int parCompte =
+            suivi.comptes(n)[b]!.compareTo(suivi.comptes(n)[a]!);
+        if (parCompte != 0) return parCompte;
+        return a.compareTo(b);
+      });
+    _toca = hors.take(6).toList();
   }
 
   List<List<int>> _bases(List<int> cl) => [
@@ -706,6 +728,7 @@ class Planificateur extends ChangeNotifier {
 
     _finPassage();
     _majDM(n);
+    _majToca(n);
     _prevenir();
     _sauver();
   }
@@ -764,6 +787,7 @@ class Planificateur extends ChangeNotifier {
       await _passageSites();
     }
 
+    // Dès que l'arrivée est affichée, la course est enregistrée dans l'historique
     _verifierHistorique(infos?.course1);
     _verifierHistorique(infos?.course2);
 
