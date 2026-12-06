@@ -262,7 +262,7 @@ class SuiviSites extends ChangeNotifier {
           complet = false;
         }
       }
-      e.etat = _etatFinal(resultats);
+      e.etat = _etatFinal(e, numeroCourseVigueur(infos), resultats);
       if (resultats.any((r) => r.etat != EtatSite.inaccessible)) {
         e.heure = DateTime.now();
       }
@@ -278,14 +278,16 @@ class SuiviSites extends ChangeNotifier {
     return complet;
   }
 
-  EtatSite _etatFinal(List<ResultatCourse> resultats) {
+  // Vert dès que la course en vigueur a son pronostic complet (6 numéros),
+  // même si l'autre course n'en a pas encore.
+  EtatSite _etatFinal(
+      _EtatLecture e, int n, List<ResultatCourse> resultats) {
     if (resultats.isEmpty) return EtatSite.accessibleSansPronostic;
     if (resultats.every((r) => r.etat == EtatSite.inaccessible)) {
       return EtatSite.inaccessible;
     }
-    final bool complet =
-        resultats.any((r) => r.numeros.length >= nombreNumeros);
-    return complet
+    final bool vigueurOk = _liste(e, n).length >= nombreNumeros;
+    return vigueurOk
         ? EtatSite.accessibleAvecPronostic
         : EtatSite.accessibleSansPronostic;
   }
