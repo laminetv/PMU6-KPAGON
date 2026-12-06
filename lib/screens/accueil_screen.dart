@@ -462,11 +462,11 @@ class _AccueilScreenState extends State<AccueilScreen>
               ),
               Text(
                 c.nom,
-                maxLines: 2,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: AppColors.texte,
-                  fontSize: 18,
+                  fontSize: 13,
                   fontWeight: FontWeight.bold,
                   height: 1.0,
                 ),
@@ -478,7 +478,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.texte,
-                    fontSize: 14,
+                    fontSize: 13,
                     height: 1.0,
                   ),
                 ),
