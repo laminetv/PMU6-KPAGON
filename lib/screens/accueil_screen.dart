@@ -24,6 +24,9 @@ import '../widgets/section_categorie.dart';
 import 'ecran_code.dart';
 import 'historique_screen.dart';
 
+const String _telephone = '+235  05 05 71 72 73';
+const Color _couleurTelephone = Color(0xFF1E88E5);
+
 const Set<String> _sitesSpecifiques = {
   'Genybet',
   'Turf.bzh',
@@ -478,8 +481,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-
-  @override
+    @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -520,39 +522,61 @@ class _AccueilScreenState extends State<AccueilScreen>
                           _zone(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 4, vertical: 6),
-                            enfant: Row(
+                            enfant: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                GestureDetector(
-                                  onLongPress: _ouvrirHistorique,
-                                  child: const Padding(
-                                    padding: EdgeInsets.all(4),
-                                    child: Icon(Icons.menu_book_outlined,
-                                        color: AppColors.texte, size: 20),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    dateDuJour(),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: AppColors.texte,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
+                                Row(
+                                  children: [
+                                    GestureDetector(
+                                      onLongPress: _ouvrirHistorique,
+                                      child: const Padding(
+                                        padding: EdgeInsets.all(4),
+                                        child: Icon(Icons.menu_book_outlined,
+                                            color: AppColors.texte, size: 20),
+                                      ),
                                     ),
-                                  ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        dateDuJour(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: AppColors.texte,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                          minWidth: 28, minHeight: 28),
+                                      icon: const Icon(Icons.lock_outline,
+                                          color: AppColors.texte, size: 20),
+                                      onPressed: _changerCode,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _reperesEtapes(),
+                                  ],
                                 ),
-                                IconButton(
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(
-                                      minWidth: 28, minHeight: 28),
-                                  icon: const Icon(Icons.lock_outline,
-                                      color: AppColors.texte, size: 20),
-                                  onPressed: _changerCode,
+                                Row(
+                                  children: const [
+                                    SizedBox(width: 8),
+                                    Icon(Icons.phone,
+                                        color: _couleurTelephone, size: 12),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      _telephone,
+                                      style: TextStyle(
+                                        color: _couleurTelephone,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 8),
-                                _reperesEtapes(),
                               ],
                             ),
                           ),
