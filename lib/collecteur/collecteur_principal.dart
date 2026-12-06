@@ -30,16 +30,13 @@ class CollecteurPrincipal implements LecteurPronostic {
 
   static Future<void> _fileAttenteWebView = Future<void>.value();
 
-  // Compteur Google du jour, sauvegardé pour survivre à une fermeture
   static String _jourCourant = '';
   static int _compteurGoogleJour = 0;
   static final Map<String, DateTime> _derniereRequeteGoogle = {};
 
-  // Adresses trouvées : clé « site|domaine », valeur = liste d'adresses et date de découverte
   static final Map<String, List<String>> _adressesParSite = {};
   static final Map<String, String> _dateAdresses = {};
 
-  // Compteurs d'échecs par site (sites écartés)
   static final Map<String, int> _echecsParSite = {};
   static final Map<String, String> _dernierJourEchec = {};
   static bool _etatCharge = false;
@@ -107,9 +104,9 @@ class CollecteurPrincipal implements LecteurPronostic {
     } catch (_) {}
   }
 
-  // Une adresse trouvée reste valable plusieurs jours ; au-delà, elle est oubliée
   static void _nettoyerAdresses(DateTime date) {
-    final DateTime limite = date.subtract(const Duration(days: _dureeMemoireJours));
+    final DateTime limite =
+        date.subtract(const Duration(days: _dureeMemoireJours));
     final List<String> vieilles = [];
     _dateAdresses.forEach((k, v) {
       final DateTime? d = DateTime.tryParse(v);
@@ -173,7 +170,6 @@ class CollecteurPrincipal implements LecteurPronostic {
     _echecsParSite[_nomSite] = (_echecsParSite[_nomSite] ?? 0) + 1;
   }
 
-  // Vérifie qu'une page contient bien la référence de la course demandée
   static bool _contientReference(String texte, CibleLonaci cible) {
     final String ref = 'R${cible.reunion}C${cible.course}'.toLowerCase();
     final String refZero =
@@ -200,16 +196,15 @@ class CollecteurPrincipal implements LecteurPronostic {
     bool auMoinsUnePageAccessible = false;
     List<int> meilleurPartiel = const [];
 
-    // 1. Adresses déjà trouvées pour ce site (valables pour toutes les courses du jour)
-    final List<String> connues = List<String>.from(_adressesParSite[cleSite] ?? const []);
+    // 1. Adresses déjà trouvées pour ce site (valables pour toutes les périodes du jour)
+    final List<String> connues =
+        List<String>.from(_adressesParSite[cleSite] ?? const []);
     for (final String url in connues) {
       if (!dejaVues.add(url)) continue;
       final _ContenuPage? page = await _chargerEnFile(url);
       if (page == null) continue;
       auMoinsUnePageAccessible = true;
-      if (!_contientReference(page.texte + page.html, cible)) {
-        continue;
-      }
+      if (!_contientReference(page.texte + page.html, cible)) continue;
       final List<int> nums = ExtracteurIntelligent.extraire(
         page.texte,
         page.html,
@@ -225,7 +220,39 @@ class CollecteurPrincipal implements LecteurPronostic {
       if (nums.length > meilleurPartiel.length) meilleurPartiel = nums;
     }
 
-    // 2. Découverte Google, seulement si aucune adresse connue n'a donné le pronostic
+    // 2. Ancienne méthode (DuckDuckGo) : un seul passage, avant Google
+    for (final String urlDdg in LocalisateurUrl.candidatsSecoursDuckDuckGo(
+        adresse, cible, categorie: categorie)) {
+      if (!dejaVues.add(urlDdg)) continue;
+      final _ContenuPage? page = await _chargerEnFile(urlDdg);
+      if (page == null) continue;
+      auMoinsUnePageAccessible = true;
+      final List<String> liens = _liensDuckDuckGo(page.html, domaine);
+      for (final String url in liens) {
+        if (!dejaVues.add(url)) continue;
+        final _ContenuPage? pageSite = await _chargerEnFile(url);
+        if (pageSite == null) continue;
+        if (!_contientReference(pageSite.texte + pageSite.html, cible)) {
+          continue;
+        }
+        _memoriserAdresse(cleSite, url, date);
+        final List<int> nums = ExtracteurIntelligent.extraire(
+          pageSite.texte,
+          pageSite.html,
+          cible,
+          modeCotes: modeCotes,
+        );
+        if (nums.length >= 6) {
+          return ResultatCourse.numeros(
+            EtatSite.accessibleAvecPronostic,
+            nums.take(8).toList(),
+          );
+        }
+        if (nums.length > meilleurPartiel.length) meilleurPartiel = nums;
+      }
+    }
+
+    // 3. API Google Custom Search, seulement pour les sites restés sans adresse
     final List<String> requetes = LocalisateurUrl.requetesGoogle(
       _nomSite,
       adresse,
@@ -270,7 +297,7 @@ class CollecteurPrincipal implements LecteurPronostic {
       }
     }
 
-    // 3. Accès directs connus
+    // 4. Accès directs connus
     for (final String url
         in LocalisateurUrl.candidatsDirects(_nomSite, adresse, cible)) {
       if (!dejaVues.add(url)) continue;
@@ -293,27 +320,6 @@ class CollecteurPrincipal implements LecteurPronostic {
       if (nums.length > meilleurPartiel.length) meilleurPartiel = nums;
     }
 
-    // 4. Secours DuckDuckGo uniquement si le quota Google du jour est atteint
-    if (_compteurGoogleJour >= _plafondRequetesJour) {
-      for (final String urlDdg in LocalisateurUrl.candidatsSecoursDuckDuckGo(
-          adresse, cible, categorie: categorie)) {
-        final _ContenuPage? page = await _chargerEnFile(urlDdg);
-        if (page == null) continue;
-        final List<int> nums = ExtracteurIntelligent.extraire(
-          page.texte,
-          page.html,
-          cible,
-          modeCotes: modeCotes,
-        );
-        if (nums.length >= 6) {
-          return ResultatCourse.numeros(
-            EtatSite.accessibleAvecPronostic,
-            nums.take(8).toList(),
-          );
-        }
-      }
-    }
-
     if (meilleurPartiel.length >= 3) {
       return ResultatCourse.numeros(
         EtatSite.accessibleAvecPronostic,
@@ -328,7 +334,43 @@ class CollecteurPrincipal implements LecteurPronostic {
     );
   }
 
-  // Mémorise une adresse trouvée pour le site, pour les jours suivants
+  // Liens du domaine du site présents dans la page de résultats DuckDuckGo
+  static List<String> _liensDuckDuckGo(String html, String domaine) {
+    final List<String> liens = [];
+    if (domaine.isEmpty) return liens;
+    final RegExp balise = RegExp(r'<a\b([^>]*)>', caseSensitive: false);
+    final RegExp href = RegExp(r'href="([^"]+)"');
+    for (final RegExpMatch m in balise.allMatches(html)) {
+      final String attributs = m.group(1)!;
+      if (!attributs.contains('result__a')) continue;
+      final RegExpMatch? h = href.firstMatch(attributs);
+      if (h == null) continue;
+      final String lien =
+          _lienReel(h.group(1)!.replaceAll('&amp;', '&'));
+      if (lien.isEmpty) continue;
+      final String hote = (Uri.tryParse(lien)?.host ?? '')
+          .toLowerCase()
+          .replaceFirst(RegExp(r'^www\.'), '');
+      if (hote.contains(domaine) && !liens.contains(lien)) {
+        liens.add(lien);
+      }
+      if (liens.length >= 3) break;
+    }
+    return liens;
+  }
+
+  static String _lienReel(String href) {
+    try {
+      final RegExpMatch? u = RegExp(r'uddg=([^&]+)').firstMatch(href);
+      final String brut =
+          u != null ? Uri.decodeComponent(u.group(1)!) : href;
+      final String complet = brut.startsWith('//') ? 'https:$brut' : brut;
+      return complet.startsWith('http') ? complet : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   static void _memoriserAdresse(String cleSite, String url, DateTime date) {
     _nettoyerAdresses(date);
     final List<String> liste =
