@@ -833,6 +833,9 @@ class _AccueilScreenState extends State<AccueilScreen>
             .floorToDouble()
             .clamp(40.0, largeur * 1.6);
 
+        final List<int> toca =
+            _plan.ligne('TOCA').isEmpty ? const [] : _plan.ligne('TOCA').first;
+
         return Container(
           decoration: BoxDecoration(
             border: Border.all(color: AppColors.bordure),
@@ -880,6 +883,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: false),
+                _ligneToca(nums: toca, largeur: largeur, hauteur: hauteur),
               ],
             ),
           ),
@@ -1017,6 +1021,98 @@ Widget _ligne({
                       ),
           ),
         ),
+      ],
+    ),
+  );
+}
+
+Widget _ligneToca({
+  required List<int> nums,
+  required double largeur,
+  required double hauteur,
+}) {
+  final List<int?> cases =
+      List.generate(6, (i) => i < nums.length ? nums[i] : null);
+
+  return Container(
+    padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+    child: Row(
+      children: [
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _groupeToca(3, largeur, hauteur, cases.sublist(0, 3)),
+                const SizedBox(width: 8),
+                _groupeToca(3, largeur, hauteur, cases.sublist(3, 6)),
+              ],
+            ),
+          ),
+        ),
+        const Icon(Icons.arrow_forward, size: 14, color: AppColors.texte),
+        const SizedBox(width: 4),
+        const SizedBox(
+          width: 56,
+          child: Center(
+            child: Text(
+              'OUTSIDER\n· TOCA',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppColors.texteSecondaire,
+                fontSize: 9,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+Widget _groupeToca(
+  int n,
+  double largeur,
+  double hauteur,
+  List<int?> nums,
+) {
+  final double pas = largeur * 0.87;
+  final double largeurGroupe = largeur + (n - 1) * pas;
+
+  return SizedBox(
+    width: largeurGroupe,
+    height: hauteur,
+    child: Stack(
+      children: [
+        for (int i = 0; i < n; i++)
+          Positioned(
+            left: i * pas,
+            top: 0,
+            child: Container(
+              width: largeur,
+              height: hauteur,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.carte,
+                border: Border.all(color: AppColors.bordure),
+                borderRadius: BorderRadius.circular(largeur / 2),
+              ),
+              child: nums[i] != null
+                  ? Text(
+                      '${nums[i]}',
+                      style: TextStyle(
+                        color: AppColors.texteSecondaire,
+                        fontWeight: FontWeight.bold,
+                        fontSize: (largeur * 0.57).clamp(16.0, 27.0),
+                      ),
+                    )
+                  : null,
+            ),
+          ),
       ],
     ),
   );
