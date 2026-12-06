@@ -28,6 +28,8 @@ class Planificateur extends ChangeNotifier {
   final Set<String> _figees = {};
   final Set<int> _dmTraitees = {};
   String _refSynthese = '';
+  // Dernière synthèse provisoire (classement des numéros), sauvegardée
+  List<int> _dernierClassement = const [];
 
   bool _dmTravail = false;
   bool _sitesEnCours = false;
@@ -174,6 +176,8 @@ class Planificateur extends ChangeNotifier {
       _dmTraitees
         ..clear()
         ..addAll(List<int>.from(m['dmTraitees'] as List));
+      _dernierClassement =
+          List<int>.from(m['dernierClassement'] as List? ?? const []);
       _jour = dateDuJour();
     } catch (_) {}
   }
@@ -189,6 +193,7 @@ class Planificateur extends ChangeNotifier {
           'lignes': _lignes,
           'figees': _figees.toList(),
           'dmTraitees': _dmTraitees.toList(),
+          'dernierClassement': _dernierClassement,
         }),
       );
     } catch (_) {}
@@ -395,11 +400,14 @@ class Planificateur extends ChangeNotifier {
     _figees.clear();
     _dmTraitees.clear();
     _dmChangementJusquA = null;
+    _dernierClassement = const [];
     _sauver();
   }
 
-  // Au premier cycle après un démarrage, les périodes déjà passées sans donnée
-  // sauvegardée sont marquées faites (vides)
+  // Au premier cycle après un démarrage, les périodes passées sans donnée
+  // reçoivent la dernière synthèse provisoire sauvegardée (si elle existe),
+  // sinon elles sont marquées faites (vides). La période en cours et les
+  // suivantes restent en attente.
   void _marquerPeriodesPassees() {
     final InfosJour? i = infos;
     if (i == null) return;
@@ -415,13 +423,17 @@ class Planificateur extends ChangeNotifier {
     for (final MapEntry<String, Duration> p in _periodes.entries) {
       if (_figees.contains(p.key)) continue;
       if (!maintenant.isBefore(d.subtract(p.value))) {
+        if (_dernierClassement.isNotEmpty) {
+          _lignes[p.key] = p.key == 'H1'
+              ? _basesH1(_dernierClassement)
+              : _sixChevaux(_dernierClassement);
+        }
         _figees.add(p.key);
       }
     }
     _sauver();
   }
-
-  void _programmerPeriodes() {
+    void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfoCourse? c = _courseVigueur();
     if (c == null || _arrete) return;
@@ -447,11 +459,9 @@ class Planificateur extends ChangeNotifier {
       } else if (periode
           .add(const Duration(minutes: _graceRecherche))
           .isAfter(maintenant)) {
-        // Période passée depuis peu, encore dans sa fenêtre : passage immédiat
         evenement = maintenant;
         estPassage = true;
       } else {
-        // Période passée depuis trop longtemps : on ne la relance pas
         continue;
       }
       if (quand == null || evenement.isBefore(quand)) {
@@ -510,6 +520,7 @@ class Planificateur extends ChangeNotifier {
   void _ecrire(String cle, int n, InfoCourse c) {
     final List<int> cl = _classement(n);
     if (cl.isEmpty) return;
+    _dernierClassement = cl;
     _lignes[cle] = cle == 'H1' ? _basesH1(cl) : _sixChevaux(cl);
     _figees.add(cle);
     _etape(3, EtatEtape.terminee,
@@ -682,7 +693,6 @@ class Planificateur extends ChangeNotifier {
     final InfosJour? i = infos;
     final InfoCourse? c = _courseVigueur();
     if (i == null || c == null) return;
-    // Hors fenêtre, pas de relecture (économie de quota)
     if (!_fenetreOuverte(c, DateTime.now())) return;
 
     _sitesEnCours = true;
