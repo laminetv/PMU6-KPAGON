@@ -434,7 +434,8 @@ class Planificateur extends ChangeNotifier {
     }
     _sauver();
   }
-    void _programmerPeriodes() {
+
+  void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfoCourse? c = _courseVigueur();
     if (c == null || _arrete) return;
@@ -493,8 +494,7 @@ class Planificateur extends ChangeNotifier {
       _programmerPeriodes();
     });
   }
-
-  void _finPassage() {
+    void _finPassage() {
     final InfoCourse? c = _courseVigueur();
     if (c == null) return;
     final InfosJour? i = infos;
@@ -515,6 +515,7 @@ class Planificateur extends ChangeNotifier {
       }
       _ecrire(p.key, n, c);
     }
+    _majToca(n);
     _sauver();
   }
 
@@ -540,21 +541,24 @@ class Planificateur extends ChangeNotifier {
     return suivi.classement(n).where((k) => !exclus.contains(k)).toList();
   }
 
-  // Ligne « Outsider · Toca » : numéros cités par au moins 2 sites, hors des 6
-  // de la synthèse, classés par nombre de sites qui les citent (6 au maximum).
-  // Non figée : recalculée à chaque passage.
+  // Ligne « Outsider · Toca » : numéros cités par au moins 2 sites, hors de tous
+  // les numéros déjà proposés (synthèse et lignes DM, H1, H2, H3), classés par
+  // nombre de sites qui les citent (6 au maximum). Recalculée à chaque passage.
   void _majToca(int n) {
     if (suivi.complets(n) < 1) return;
-    final List<int> synthese = _classement(n).take(6).toList();
-    final List<int> hors = suivi
-        .comptes(n)
-        .entries
-        .where((e) => e.value >= 2 && !synthese.contains(e.key))
+    final Set<int> retenus = _classement(n).take(6).toSet();
+    for (final String k in ['DM', 'H1', 'H2', 'H3']) {
+      for (final List<int> g in _lignes[k] ?? const <List<int>>[]) {
+        retenus.addAll(g);
+      }
+    }
+    final Map<int, int> comptes = suivi.comptes(n);
+    final List<int> hors = comptes.entries
+        .where((e) => e.value >= 2 && !retenus.contains(e.key))
         .map((e) => e.key)
         .toList()
       ..sort((a, b) {
-        final int parCompte =
-            suivi.comptes(n)[b]!.compareTo(suivi.comptes(n)[a]!);
+        final int parCompte = comptes[b]!.compareTo(comptes[a]!);
         if (parCompte != 0) return parCompte;
         return a.compareTo(b);
       });
