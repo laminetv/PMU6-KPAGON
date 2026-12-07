@@ -168,7 +168,7 @@ class CollecteurPrincipal implements LecteurPronostic {
     _echecsParSite[_nomSite] = (_echecsParSite[_nomSite] ?? 0) + 1;
   }
 
-  // Accepte toutes les écritures : R1C4, R01C04, R1 C4, RC1, R1-C4, R1.C4…
+  // Accepte toutes les écritures : R1C4, R01C04, R1 C4, R1-C4, R1.C4…
   static bool _contientReference(String texte, CibleLonaci cible) {
     final RegExp motif = RegExp(
       r'(?<!\d)r\s*0*' +
@@ -327,7 +327,15 @@ class CollecteurPrincipal implements LecteurPronostic {
         meilleurPartiel,
       );
     }
-      // Liens du domaine du site présents dans la page de résultats DuckDuckGo
+
+    return ResultatCourse(
+      auMoinsUnePageAccessible
+          ? EtatSite.accessibleSansPronostic
+          : EtatSite.inaccessible,
+    );
+  }
+
+  // Liens du domaine du site présents dans la page de résultats DuckDuckGo
   static List<String> _liensDuckDuckGo(String html, String domaine) {
     final List<String> liens = [];
     if (domaine.isEmpty) return liens;
@@ -535,10 +543,3 @@ class _ContenuPage {
   final String texte;
   final String html;
 }
-
-    return ResultatCourse(
-      auMoinsUnePageAccessible
-          ? EtatSite.accessibleSansPronostic
-          : EtatSite.inaccessible,
-    );
-  }
