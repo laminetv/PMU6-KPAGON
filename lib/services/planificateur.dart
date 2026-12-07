@@ -33,6 +33,12 @@ class Planificateur extends ChangeNotifier {
   // Ligne « Outsider · Toca » : numéros cités par 2 sites ou plus, hors synthèse
   List<int> _toca = const [];
 
+  // Course dont les ovales restent affichés jusqu'à son archivage
+  InfoCourse? _suivie;
+  int _tentatives = 0;
+  final Set<String> _archivees = {};
+  final Set<String> _sansArrivee = {};
+
   bool _dmTravail = false;
   bool _sitesEnCours = false;
   DateTime? _dmChangementJusquA;
@@ -52,7 +58,7 @@ class Planificateur extends ChangeNotifier {
   };
 
   Timer? _minuteurLectures;
-  Timer? _minuteurResultat;
+  Timer? _minuteurArrivee;
   Timer? _minuteurDepart;
   Timer? _minuteurPeriode;
   Timer? _minuteurDM;
@@ -74,6 +80,9 @@ class Planificateur extends ChangeNotifier {
   };
 
   static const List<int> _minutesDM = [45, 30, 15];
+
+  // Contrôles de l'arrivée, en minutes après le départ
+  static const List<int> _decalagesArrivee = [10, 15, 20];
 
   static const Set<String> _sitesTardifs = {'Equidia'};
   static const int _tardifDebutMin = 20;
@@ -125,21 +134,6 @@ class Planificateur extends ChangeNotifier {
 
   bool get actualise => lectureLonaci || _sitesEnCours;
 
-  bool get attendResultat {
-    final InfosJour? i = infos;
-    if (i == null) return false;
-    final DateTime maintenant = DateTime.now();
-    for (final InfoCourse? c in [i.course1, i.course2]) {
-      if (c == null || c.terminee) continue;
-      final DateTime? d = CalendrierLectures.depart(c, maintenant);
-      if (d == null) continue;
-      if (maintenant.isBefore(d)) continue;
-      if (maintenant.difference(d) > const Duration(hours: 6)) continue;
-      return true;
-    }
-    return false;
-  }
-
   Future<void> demarrer() async {
     await _charger();
     ServicePremierPlan.demarrer();
@@ -181,6 +175,15 @@ class Planificateur extends ChangeNotifier {
       _dernierClassement =
           List<int>.from(m['dernierClassement'] as List? ?? const []);
       _toca = List<int>.from(m['toca'] as List? ?? const []);
+      final dynamic s = m['suivie'];
+      _suivie = s == null ? null : _depuisJson(Map<String, dynamic>.from(s as Map));
+      _tentatives = m['tentatives'] as int? ?? 0;
+      _archivees
+        ..clear()
+        ..addAll(List<String>.from(m['archivees'] as List? ?? const []));
+      _sansArrivee
+        ..clear()
+        ..addAll(List<String>.from(m['sansArrivee'] as List? ?? const []));
       _jour = dateDuJour();
     } catch (_) {}
   }
@@ -198,40 +201,115 @@ class Planificateur extends ChangeNotifier {
           'dmTraitees': _dmTraitees.toList(),
           'dernierClassement': _dernierClassement,
           'toca': _toca,
+          'suivie': _suivie == null ? null : _versJson(_suivie!),
+          'tentatives': _tentatives,
+          'archivees': _archivees.toList(),
+          'sansArrivee': _sansArrivee.toList(),
         }),
       );
     } catch (_) {}
   }
 
-  // Historique : enregistré dès que l'arrivée est affichée, avec les placements présents
-  Future<void> _enregistrerHistorique(InfoCourse c) async {
+  String _cle(InfoCourse c) => '${dateDuJour()}|${c.reference}';
+
+  int _minutesDe(String heure) {
+    final RegExpMatch? m = RegExp(r'(\d{1,2})h(\d{2})').firstMatch(heure);
+    if (m == null) return 9999;
+    return int.parse(m.group(1)!) * 60 + int.parse(m.group(2)!);
+  }
+
+  InfoCourse? _trouver(InfosJour i, String ref) {
+    if (ref.isEmpty) return null;
+    for (final InfoCourse? c in [i.course1, i.course2]) {
+      if (c != null && c.reference == ref) return c;
+    }
+    return null;
+  }
+
+  // Ovales et historique : la course en attente garde sa place en zone 1
+  // jusqu'à son archivage, la suivante s'affiche après.
+  void _appliquerLecture(InfosJour lu) {
+    final InfoCourse? s = _suivie;
+    if (s == null) {
+      final InfosJour? ancien = infos;
+      infos = ancien == null ? lu : ancien.fusionner(lu);
+      return;
+    }
+    final InfoCourse? vu = _trouver(lu, s.reference);
+    final InfoCourse courante = vu == null ? s : s.fusionner(vu);
+    InfoCourse? autre;
+    for (final InfoCourse? c in [lu.course1, lu.course2]) {
+      if (c != null && c.reference != s.reference) {
+        autre = c;
+        break;
+      }
+    }
+    _suivie = courante;
+    final List<InfoCourse> paire = [courante, if (autre != null) autre];
+    paire.sort((a, b) => _minutesDe(a.heure).compareTo(_minutesDe(b.heure)));
+    infos = InfosJour(
+      course1: paire[0],
+      course2: paire.length > 1 ? paire[1] : null,
+    );
+  }
+
+  // Une arrivée tardive complète l'entrée déjà archivée sans arrivée
+  void _completerSansArrivee() {
+    final InfosJour? i = infos;
+    if (i == null || _sansArrivee.isEmpty) return;
+    for (final InfoCourse? c in [i.course1, i.course2]) {
+      if (c == null || !c.terminee) continue;
+      final String cle = _cle(c);
+      if (!_sansArrivee.remove(cle)) continue;
+      _ecrireHistorique({'cle': cle, 'arrivee': c.arrivee});
+    }
+  }
+
+  // Écrit la course en attente dans l'historique, puis libère les ovales
+  void _archiver({required bool avecArrivee}) {
+    final InfoCourse? s = _suivie;
+    if (s == null) return;
+    final String cle = _cle(s);
+    _ecrireHistorique({
+      'cle': cle,
+      'jour': dateDuJour(),
+      'heure': s.heure,
+      'reference': s.reference,
+      'arrivee': avecArrivee ? s.arrivee : <int>[],
+      'lignes': {
+        for (final String k in ['DM', 'H1', 'H2', 'H3'])
+          k: _lignes[k] ?? const <List<int>>[],
+        'TOCA': _toca.isEmpty ? const <List<int>>[] : [_toca],
+      },
+    });
+    _archivees.add(cle);
+    if (!avecArrivee) _sansArrivee.add(cle);
+    _suivie = null;
+    _tentatives = 0;
+    _minuteurArrivee?.cancel();
+    _reinitialiser();
+  }
+
+  Future<void> _ecrireHistorique(Map<String, dynamic> e) async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final List<dynamic> liste = jsonDecode(
               prefs.getString(_cleHistorique) ?? '[]') as List<dynamic>;
 
-      final String cle = '${dateDuJour()}|${c.reference}';
-      final bool dejaLa = liste.any((e) => (e as Map)['cle'] == cle);
-      if (!dejaLa) {
-        liste.add({
-          'cle': cle,
-          'jour': dateDuJour(),
-          'heure': c.heure,
-          'reference': c.reference,
-          'arrivee': c.arrivee,
-          'lignes': {
-            for (final String k in ['DM', 'H1', 'H2', 'H3'])
-              k: _lignes[k] ?? const [],
-            'TOCA': _toca.isEmpty ? const [] : [_toca],
-          },
-        });
+      final int i = liste.indexWhere((x) => (x as Map)['cle'] == e['cle']);
+      if (i >= 0) {
+        if ((e['arrivee'] as List).isNotEmpty) {
+          (liste[i] as Map)['arrivee'] = e['arrivee'];
+        }
+      } else if (e.containsKey('lignes')) {
+        liste.add(e);
       }
 
       final DateTime limite =
           DateTime.now().subtract(const Duration(days: _joursHistorique));
-      liste.removeWhere((e) {
+      liste.removeWhere((x) {
         final DateTime? d =
-            DateTime.tryParse(((e as Map)['jour'] as String?) ?? '');
+            DateTime.tryParse(((x as Map)['jour'] as String?) ?? '');
         return d == null || d.isBefore(limite);
       });
 
@@ -239,9 +317,80 @@ class Planificateur extends ChangeNotifier {
     } catch (_) {}
   }
 
-  void _verifierHistorique(InfoCourse? c) {
-    if (c == null || !c.terminee || c.reference.isEmpty) return;
-    _enregistrerHistorique(c);
+  // Prend pour course en attente la première course non archivée
+  bool _adopter() {
+    final InfosJour? i = infos;
+    if (i == null || _suivie != null) return false;
+    for (final InfoCourse? c in [i.course1, i.course2]) {
+      if (c == null || _archivees.contains(_cle(c))) continue;
+      _suivie = c;
+      _tentatives = 0;
+      return true;
+    }
+    return false;
+  }
+
+  void _verifierArchivage() {
+    for (int g = 0; g < 4; g++) {
+      final InfoCourse? s = _suivie;
+      if (s != null) {
+        if (!s.terminee) break;
+        _archiver(avecArrivee: true);
+      } else if (!_adopter()) {
+        break;
+      }
+    }
+    _programmerArrivee();
+  }
+
+  void _programmerArrivee() {
+    _minuteurArrivee?.cancel();
+    final InfoCourse? s = _suivie;
+    if (s == null || _arrete || _tentatives >= _decalagesArrivee.length) return;
+    final DateTime maintenant = DateTime.now();
+    final DateTime? d = CalendrierLectures.depart(s, maintenant);
+    if (d == null) return;
+    final DateTime quand =
+        d.add(Duration(minutes: _decalagesArrivee[_tentatives]));
+    Duration attente = quand.difference(maintenant);
+    if (attente.isNegative) attente = Duration.zero;
+    _minuteurArrivee = Timer(attente, _tentativeArrivee);
+  }
+
+  Future<void> _tentativeArrivee() async {
+    if (_arrete) return;
+    if (enCours) {
+      _minuteurArrivee = Timer(const Duration(seconds: 30), _tentativeArrivee);
+      return;
+    }
+    final InfoCourse? avant = _suivie;
+    if (avant == null) return;
+
+    enCours = true;
+    lectureLonaci = true;
+    _tentatives++;
+    _prevenir();
+
+    await _lireLonaci();
+    lectureLonaci = false;
+
+    final InfoCourse? apres = _suivie;
+    if (apres != null &&
+        apres.reference == avant.reference &&
+        !apres.terminee &&
+        _tentatives >= _decalagesArrivee.length) {
+      _archiver(avecArrivee: false);
+      _verifierArchivage();
+    }
+
+    enCours = false;
+    _prevenir();
+    _programmerArrivee();
+    _programmerDepart();
+    _programmerPeriodes();
+    _programmerDM();
+    _programmerTardifs();
+    _sauver();
   }
 
   bool _fenetreOuverte(InfoCourse c, DateTime maintenant) {
@@ -333,7 +482,7 @@ class Planificateur extends ChangeNotifier {
     enCours = false;
     _prevenir();
     _programmerDepart();
-    _surveillerResultat();
+    _programmerArrivee();
     _programmerPeriodes();
     _programmerDM();
     _programmerTardifs();
@@ -379,13 +528,19 @@ class Planificateur extends ChangeNotifier {
     if (jour != _jour) {
       _jour = jour;
       infos = null;
+      _suivie = null;
+      _tentatives = 0;
+      _archivees.clear();
+      _sansArrivee.clear();
+      _minuteurArrivee?.cancel();
       _reinitialiser();
       _refSynthese = '';
     }
     try {
-      final InfosJour nouveau = await lecteur.lire();
-      final InfosJour? ancien = infos;
-      infos = ancien == null ? nouveau : ancien.fusionner(nouveau);
+      final InfosJour lu = await lecteur.lire();
+      _appliquerLecture(lu);
+      _completerSansArrivee();
+      _verifierArchivage();
       return true;
     } catch (_) {
       return false;
@@ -434,8 +589,7 @@ class Planificateur extends ChangeNotifier {
     }
     _sauver();
   }
-
-  void _programmerPeriodes() {
+    void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfoCourse? c = _courseVigueur();
     if (c == null || _arrete) return;
@@ -494,7 +648,8 @@ class Planificateur extends ChangeNotifier {
       _programmerPeriodes();
     });
   }
-    void _finPassage() {
+
+  void _finPassage() {
     final InfoCourse? c = _courseVigueur();
     if (c == null) return;
     final InfosJour? i = infos;
@@ -766,45 +921,6 @@ class Planificateur extends ChangeNotifier {
     _cycle();
   }
 
-  void _surveillerResultat() {
-    _minuteurResultat?.cancel();
-    if (_arrete || !attendResultat) return;
-    _minuteurResultat = Timer(const Duration(seconds: 30), _lireResultat);
-  }
-
-  Future<void> _lireResultat() async {
-    if (_arrete) return;
-    if (enCours) {
-      _surveillerResultat();
-      return;
-    }
-    enCours = true;
-    lectureLonaci = true;
-    _prevenir();
-
-    final bool c1AvantTerminee = infos?.course1?.terminee ?? false;
-    await _lireLonaci();
-    lectureLonaci = false;
-    final bool c1Terminee = infos?.course1?.terminee ?? false;
-
-    if (!c1AvantTerminee && c1Terminee) {
-      await _passageSites();
-    }
-
-    // Dès que l'arrivée est affichée, la course est enregistrée dans l'historique
-    _verifierHistorique(infos?.course1);
-    _verifierHistorique(infos?.course2);
-
-    enCours = false;
-    _prevenir();
-    _programmerDepart();
-    _surveillerResultat();
-    _programmerPeriodes();
-    _programmerDM();
-    _programmerTardifs();
-    _sauver();
-  }
-
   void _programmerDepart() {
     _minuteurDepart?.cancel();
     final InfosJour? i = infos;
@@ -820,7 +936,7 @@ class Planificateur extends ChangeNotifier {
     if (prochain == null) return;
     _minuteurDepart = Timer(prochain.difference(maintenant), () {
       _prevenir();
-      _surveillerResultat();
+      _programmerArrivee();
       _programmerDepart();
     });
   }
@@ -829,11 +945,35 @@ class Planificateur extends ChangeNotifier {
     if (!_arrete) notifyListeners();
   }
 
+  Map<String, dynamic> _versJson(InfoCourse c) => {
+        'reference': c.reference,
+        'hippodrome': c.hippodrome,
+        'nom': c.nom,
+        'heure': c.heure,
+        'discipline': c.discipline,
+        'distance': c.distance,
+        'partants': c.partants,
+        'arrivee': c.arrivee,
+        'nonPartants': c.nonPartants,
+      };
+
+  InfoCourse _depuisJson(Map<String, dynamic> m) => InfoCourse(
+        reference: m['reference'] as String,
+        hippodrome: m['hippodrome'] as String,
+        nom: m['nom'] as String,
+        heure: m['heure'] as String,
+        discipline: m['discipline'] as String,
+        distance: m['distance'] as String,
+        partants: m['partants'] as String,
+        arrivee: List<int>.from(m['arrivee'] as List),
+        nonPartants: List<int>.from(m['nonPartants'] as List),
+      );
+
   @override
   void dispose() {
     _arrete = true;
     _minuteurLectures?.cancel();
-    _minuteurResultat?.cancel();
+    _minuteurArrivee?.cancel();
     _minuteurDepart?.cancel();
     _minuteurPeriode?.cancel();
     _minuteurDM?.cancel();
