@@ -30,7 +30,7 @@ class Planificateur extends ChangeNotifier {
   String _refSynthese = '';
   List<int> _dernierClassement = const [];
 
-  // Ligne « Outsider · Toca » : numéros cités par 2 sites ou plus, hors synthèse
+  // Ligne « Outsider · Toca » : numéros hors synthèse et hors lignes DM, H1, H2, H3
   List<int> _toca = const [];
 
   // Course dont les ovales restent affichés jusqu'à son archivage
@@ -38,6 +38,9 @@ class Planificateur extends ChangeNotifier {
   int _tentatives = 0;
   final Set<String> _archivees = {};
   final Set<String> _sansArrivee = {};
+
+  // File des écritures d'historique, traitées une à la suite de l'autre
+  Future<bool> _fileHistorique = Future<bool>.value(true);
 
   bool _dmTravail = false;
   bool _sitesEnCours = false;
@@ -176,7 +179,8 @@ class Planificateur extends ChangeNotifier {
           List<int>.from(m['dernierClassement'] as List? ?? const []);
       _toca = List<int>.from(m['toca'] as List? ?? const []);
       final dynamic s = m['suivie'];
-      _suivie = s == null ? null : _depuisJson(Map<String, dynamic>.from(s as Map));
+      _suivie =
+          s == null ? null : _depuisJson(Map<String, dynamic>.from(s as Map));
       _tentatives = m['tentatives'] as int? ?? 0;
       _archivees
         ..clear()
@@ -260,37 +264,23 @@ class Planificateur extends ChangeNotifier {
     for (final InfoCourse? c in [i.course1, i.course2]) {
       if (c == null || !c.terminee) continue;
       final String cle = _cle(c);
-      if (!_sansArrivee.remove(cle)) continue;
-      _ecrireHistorique({'cle': cle, 'arrivee': c.arrivee});
+      if (!_sansArrivee.contains(cle)) continue;
+      _ecrireHistorique({'cle': cle, 'arrivee': c.arrivee}).then((ok) {
+        if (ok) _sansArrivee.remove(cle);
+      });
     }
   }
 
-  // Écrit la course en attente dans l'historique, puis libère les ovales
-  void _archiver({required bool avecArrivee}) {
-    final InfoCourse? s = _suivie;
-    if (s == null) return;
-    final String cle = _cle(s);
-    _ecrireHistorique({
-      'cle': cle,
-      'jour': dateDuJour(),
-      'heure': s.heure,
-      'reference': s.reference,
-      'arrivee': avecArrivee ? s.arrivee : <int>[],
-      'lignes': {
-        for (final String k in ['DM', 'H1', 'H2', 'H3'])
-          k: _lignes[k] ?? const <List<int>>[],
-        'TOCA': _toca.isEmpty ? const <List<int>>[] : [_toca],
-      },
-    });
-    _archivees.add(cle);
-    if (!avecArrivee) _sansArrivee.add(cle);
-    _suivie = null;
-    _tentatives = 0;
-    _minuteurArrivee?.cancel();
-    _reinitialiser();
+  // Écrit l'historique à la suite des autres écritures. Renvoie true seulement
+  // si l'écriture a réussi.
+  Future<bool> _ecrireHistorique(Map<String, dynamic> e) {
+    final Future<bool> suite =
+        _fileHistorique.then((_) => _ecrireHistoriqueUne(e));
+    _fileHistorique = suite;
+    return suite;
   }
 
-  Future<void> _ecrireHistorique(Map<String, dynamic> e) async {
+  Future<bool> _ecrireHistoriqueUne(Map<String, dynamic> e) async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final List<dynamic> liste = jsonDecode(
@@ -314,7 +304,41 @@ class Planificateur extends ChangeNotifier {
       });
 
       await prefs.setString(_cleHistorique, jsonEncode(liste));
-    } catch (_) {}
+      return true;
+    } catch (err) {
+      message = 'Historique non enregistré : $err';
+      _prevenir();
+      return false;
+    }
+  }
+
+  // Enregistre la course en attente. Les ovales ne sont vidés qu'après
+  // une écriture réussie de l'historique.
+  Future<bool> _archiver({required bool avecArrivee}) async {
+    final InfoCourse? s = _suivie;
+    if (s == null) return false;
+    final String cle = _cle(s);
+    final bool ecrit = await _ecrireHistorique({
+      'cle': cle,
+      'jour': dateDuJour(),
+      'heure': s.heure,
+      'reference': s.reference,
+      'arrivee': avecArrivee ? s.arrivee : <int>[],
+      'lignes': {
+        for (final String k in ['DM', 'H1', 'H2', 'H3'])
+          k: _lignes[k] ?? const <List<int>>[],
+        'TOCA': _toca.isEmpty ? const <List<int>>[] : [_toca],
+      },
+    });
+    if (!ecrit) return false;
+
+    _archivees.add(cle);
+    if (!avecArrivee) _sansArrivee.add(cle);
+    _suivie = null;
+    _tentatives = 0;
+    _minuteurArrivee?.cancel();
+    _reinitialiser();
+    return true;
   }
 
   // Prend pour course en attente la première course non archivée
@@ -330,12 +354,17 @@ class Planificateur extends ChangeNotifier {
     return false;
   }
 
-  void _verifierArchivage() {
+  Future<void> _verifierArchivage() async {
     for (int g = 0; g < 4; g++) {
       final InfoCourse? s = _suivie;
       if (s != null) {
-        if (!s.terminee) break;
-        _archiver(avecArrivee: true);
+        if (s.terminee) {
+          if (!await _archiver(avecArrivee: true)) break;
+        } else if (_tentatives >= _decalagesArrivee.length) {
+          if (!await _archiver(avecArrivee: false)) break;
+        } else {
+          break;
+        }
       } else if (!_adopter()) {
         break;
       }
@@ -363,8 +392,7 @@ class Planificateur extends ChangeNotifier {
       _minuteurArrivee = Timer(const Duration(seconds: 30), _tentativeArrivee);
       return;
     }
-    final InfoCourse? avant = _suivie;
-    if (avant == null) return;
+    if (_suivie == null) return;
 
     enCours = true;
     lectureLonaci = true;
@@ -373,15 +401,6 @@ class Planificateur extends ChangeNotifier {
 
     await _lireLonaci();
     lectureLonaci = false;
-
-    final InfoCourse? apres = _suivie;
-    if (apres != null &&
-        apres.reference == avant.reference &&
-        !apres.terminee &&
-        _tentatives >= _decalagesArrivee.length) {
-      _archiver(avecArrivee: false);
-      _verifierArchivage();
-    }
 
     enCours = false;
     _prevenir();
@@ -540,7 +559,7 @@ class Planificateur extends ChangeNotifier {
       final InfosJour lu = await lecteur.lire();
       _appliquerLecture(lu);
       _completerSansArrivee();
-      _verifierArchivage();
+      await _verifierArchivage();
       return true;
     } catch (_) {
       return false;
@@ -589,7 +608,8 @@ class Planificateur extends ChangeNotifier {
     }
     _sauver();
   }
-    void _programmerPeriodes() {
+
+  void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfoCourse? c = _courseVigueur();
     if (c == null || _arrete) return;
@@ -696,9 +716,9 @@ class Planificateur extends ChangeNotifier {
     return suivi.classement(n).where((k) => !exclus.contains(k)).toList();
   }
 
-  // Ligne « Outsider · Toca » : numéros cités par au moins 2 sites, hors de tous
-  // les numéros déjà proposés (synthèse et lignes DM, H1, H2, H3), classés par
-  // nombre de sites qui les citent (6 au maximum). Recalculée à chaque passage.
+  // Ligne « Outsider · Toca » : numéros hors synthèse et hors lignes DM, H1, H2,
+  // H3, classés par nombre de sites qui les citent (2 ou plus d'abord, puis 1),
+  // 6 au maximum. Recalculée à chaque passage.
   void _majToca(int n) {
     if (suivi.complets(n) < 1) return;
     final Set<int> retenus = _classement(n).take(6).toSet();
@@ -708,16 +728,15 @@ class Planificateur extends ChangeNotifier {
       }
     }
     final Map<int, int> comptes = suivi.comptes(n);
-    final List<int> hors = comptes.entries
-        .where((e) => e.value >= 2 && !retenus.contains(e.key))
-        .map((e) => e.key)
+    final List<int> candidats = comptes.keys
+        .where((k) => !retenus.contains(k))
         .toList()
       ..sort((a, b) {
         final int parCompte = comptes[b]!.compareTo(comptes[a]!);
         if (parCompte != 0) return parCompte;
         return a.compareTo(b);
       });
-    _toca = hors.take(6).toList();
+    _toca = candidats.take(6).toList();
   }
 
   List<List<int>> _bases(List<int> cl) => [
