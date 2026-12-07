@@ -96,7 +96,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
           ligne('H1', _ligneLots(lignes, 'H1')),
           ligne('H2', _ligneLots(lignes, 'H2')),
           ligne('H3', _ligneLots(lignes, 'H3')),
-          ligne('H4', _ligneLots(lignes, 'H4')),
+          ligne('Out · Toc', _ligneLots(lignes, 'TOCA')),
         ],
       ),
     );
