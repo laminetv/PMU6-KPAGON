@@ -148,6 +148,9 @@ class CollecteurPrincipal implements LecteurPronostic {
   ) async {
     await _chargerEtat();
     final bool protege = _sitesProteges.contains(_nomSite);
+    if (!protege && estEcarte(_nomSite)) {
+      return const ResultatCourse(EtatSite.inaccessible);
+    }
 
     final ResultatCourse r = await _lectureBrute(course, date, adresse);
 
@@ -168,14 +171,14 @@ class CollecteurPrincipal implements LecteurPronostic {
     _echecsParSite[_nomSite] = (_echecsParSite[_nomSite] ?? 0) + 1;
   }
 
-  // Accepte toutes les écritures : R1C4, R01C04, R1 C4, R1-C4, R1.C4…
+  // Reconnaît R1C2, R01C02, R1 C 2, R1-C2, R1.C2, R1/C2, R 1 C 2…
   static bool _contientReference(String texte, CibleLonaci cible) {
     final RegExp motif = RegExp(
-      r'(?<!\d)r\s*0*' +
-          '${cible.reunion}' +
+      r'(?<![a-z0-9])r\s*0*' +
+          cible.reunion.toString() +
           r'\s*[-._:/]?\s*c\s*0*' +
-          '${cible.course}' +
-          r'(?!\d)',
+          cible.course.toString() +
+          r'(?![0-9])',
       caseSensitive: false,
     );
     return motif.hasMatch(texte);
