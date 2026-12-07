@@ -21,6 +21,7 @@ class CollecteurPrincipal implements LecteurPronostic {
   static const int _plafondRequetesJour = 90;
   static const int _seuilEcart = 5;
   static const int _dureeMemoireJours = 7;
+  static const int _liensMaxParSource = 5;
   static const String _cleEtat = 'collecteur_etat_v2';
   static const Set<String> _sitesProteges = {'Equidia'};
 
@@ -147,9 +148,6 @@ class CollecteurPrincipal implements LecteurPronostic {
   ) async {
     await _chargerEtat();
     final bool protege = _sitesProteges.contains(_nomSite);
-    if (!protege && estEcarte(_nomSite)) {
-      return const ResultatCourse(EtatSite.inaccessible);
-    }
 
     final ResultatCourse r = await _lectureBrute(course, date, adresse);
 
@@ -170,15 +168,18 @@ class CollecteurPrincipal implements LecteurPronostic {
     _echecsParSite[_nomSite] = (_echecsParSite[_nomSite] ?? 0) + 1;
   }
 
+  // Accepte toutes les écritures : R1C4, R01C04, R1 C4, RC1, R1-C4, R1.C4…
   static bool _contientReference(String texte, CibleLonaci cible) {
-    final String ref = 'R${cible.reunion}C${cible.course}'.toLowerCase();
-    final String refZero =
-        'r${_deux(cible.reunion)}c${_deux(cible.course)}';
-    final String propre = texte.toLowerCase().replaceAll(RegExp(r'\s+'), '');
-    return propre.contains(ref) || propre.contains(refZero);
+    final RegExp motif = RegExp(
+      r'(?<!\d)r\s*0*' +
+          '${cible.reunion}' +
+          r'\s*[-._:/]?\s*c\s*0*' +
+          '${cible.course}' +
+          r'(?!\d)',
+      caseSensitive: false,
+    );
+    return motif.hasMatch(texte);
   }
-
-  static String _deux(int n) => n.toString().padLeft(2, '0');
 
   Future<ResultatCourse> _lectureBrute(
     InfoCourse course,
@@ -252,7 +253,7 @@ class CollecteurPrincipal implements LecteurPronostic {
       }
     }
 
-    // 3. API Google Custom Search, seulement pour les sites restés sans adresse
+    // 3. API Google Custom Search : seulement si les étapes précédentes n'ont pas donné de pronostic
     final List<String> requetes = LocalisateurUrl.requetesGoogle(
       _nomSite,
       adresse,
@@ -326,15 +327,7 @@ class CollecteurPrincipal implements LecteurPronostic {
         meilleurPartiel,
       );
     }
-
-    return ResultatCourse(
-      auMoinsUnePageAccessible
-          ? EtatSite.accessibleSansPronostic
-          : EtatSite.inaccessible,
-    );
-  }
-
-  // Liens du domaine du site présents dans la page de résultats DuckDuckGo
+      // Liens du domaine du site présents dans la page de résultats DuckDuckGo
   static List<String> _liensDuckDuckGo(String html, String domaine) {
     final List<String> liens = [];
     if (domaine.isEmpty) return liens;
@@ -354,7 +347,7 @@ class CollecteurPrincipal implements LecteurPronostic {
       if (hote.contains(domaine) && !liens.contains(lien)) {
         liens.add(lien);
       }
-      if (liens.length >= 3) break;
+      if (liens.length >= _liensMaxParSource) break;
     }
     return liens;
   }
@@ -430,7 +423,7 @@ class CollecteurPrincipal implements LecteurPronostic {
         final String snippet = (item['snippet'] ?? '').toString();
 
         if (lien.isNotEmpty && (domaine.isEmpty || lien.contains(domaine))) {
-          if (!liens.contains(lien) && liens.length < 3) {
+          if (!liens.contains(lien) && liens.length < _liensMaxParSource) {
             liens.add(lien);
           }
           texteSnippets.writeln(titre);
@@ -542,3 +535,10 @@ class _ContenuPage {
   final String texte;
   final String html;
 }
+
+    return ResultatCourse(
+      auMoinsUnePageAccessible
+          ? EtatSite.accessibleSansPronostic
+          : EtatSite.inaccessible,
+    );
+  }
