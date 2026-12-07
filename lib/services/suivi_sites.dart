@@ -7,6 +7,8 @@ import 'points_sites.dart';
 
 const int nombreNumeros = 6;
 
+const int nombreNumerosMini = 4;
+
 const int lotTaille = 4;
 
 const int nombreSitesSynthese = 7;
@@ -66,6 +68,10 @@ class SuiviSites extends ChangeNotifier {
 
   List<int> _liste(_EtatLecture e, int n) => n == 1 ? e.c1 : e.c2;
 
+  List<int> _meilleur(List<int> actuel, List<int> nouveau) {
+    return nouveau.length >= actuel.length ? nouveau : actuel;
+  }
+
   int complets(int n) =>
       _etats.values.where((e) => _liste(e, n).length >= nombreNumeros).length;
 
@@ -73,7 +79,7 @@ class SuiviSites extends ChangeNotifier {
     final List<MapEntry<String, _EtatLecture>> repondus = _etats.entries
         .where((e) =>
             PointsSites.instance.estRetenu(e.key) &&
-            _liste(e.value, n).length >= nombreNumeros)
+            _liste(e.value, n).length >= nombreNumerosMini)
         .toList();
 
     final Map<String, int> ordre = {
@@ -105,7 +111,8 @@ class SuiviSites extends ChangeNotifier {
     final Map<int, int> resultat = {};
     for (final MapEntry<String, _EtatLecture> e in _participants(n)) {
       final List<int> liste = _liste(e.value, n);
-      for (int i = 0; i < nombreNumeros; i++) {
+      final int m = liste.length < nombreNumeros ? liste.length : nombreNumeros;
+      for (int i = 0; i < m; i++) {
         resultat[liste[i]] = (resultat[liste[i]] ?? 0) + i + 1;
       }
     }
@@ -116,7 +123,8 @@ class SuiviSites extends ChangeNotifier {
     final Map<int, int> resultat = {};
     for (final MapEntry<String, _EtatLecture> e in _participants(n)) {
       final List<int> liste = _liste(e.value, n);
-      for (int i = 0; i < nombreNumeros; i++) {
+      final int m = liste.length < nombreNumeros ? liste.length : nombreNumeros;
+      for (int i = 0; i < m; i++) {
         resultat[liste[i]] =
             (resultat[liste[i]] ?? 0) + (nombreNumeros - i);
       }
@@ -200,8 +208,7 @@ class SuiviSites extends ChangeNotifier {
       _prevenir();
     }
   }
-
-  Future<void> relireSeuls(InfosJour infos, Set<String> noms) async {
+    Future<void> relireSeuls(InfosJour infos, Set<String> noms) async {
     final List<LecteurPronostic> cibles =
         lecteurs.where((l) => noms.contains(l.nomSite)).toList();
     if (cibles.isEmpty) return;
@@ -240,9 +247,11 @@ class SuiviSites extends ChangeNotifier {
         final ResultatCourse r = await l.lire(c1, date, adresse);
         resultats.add(r);
         e.couches++;
+        if (r.numeros.length >= nombreNumerosMini) {
+          e.c1 = _meilleur(e.c1, r.numeros);
+        }
         if (r.numeros.length >= nombreNumeros) {
           e.reponses++;
-          e.c1 = r.numeros;
           PointsSites.instance
               .enregistrerProno(c1.reference, l.nomSite, r.numeros);
         } else {
@@ -253,9 +262,11 @@ class SuiviSites extends ChangeNotifier {
         final ResultatCourse r = await l.lire(c2, date, adresse);
         resultats.add(r);
         e.couches++;
+        if (r.numeros.length >= nombreNumerosMini) {
+          e.c2 = _meilleur(e.c2, r.numeros);
+        }
         if (r.numeros.length >= nombreNumeros) {
           e.reponses++;
-          e.c2 = r.numeros;
           PointsSites.instance
               .enregistrerProno(c2.reference, l.nomSite, r.numeros);
         } else {
