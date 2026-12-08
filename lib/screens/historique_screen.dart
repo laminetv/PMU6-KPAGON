@@ -20,6 +20,13 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     _charger();
   }
 
+  int _minutes(dynamic heure) {
+    final RegExpMatch? m =
+        RegExp(r'(\d{1,2})h(\d{2})').firstMatch(heure?.toString() ?? '');
+    if (m == null) return 0;
+    return int.parse(m.group(1)!) * 60 + int.parse(m.group(2)!);
+  }
+
   Future<void> _charger() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final String? brut = prefs.getString('historique_v1');
@@ -31,7 +38,13 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
         }
       } catch (_) {}
     }
-    liste.sort((a, b) => (b['jour'] as String).compareTo(a['jour'] as String));
+    // La plus récente en haut : jour décroissant, puis heure décroissante
+    liste.sort((a, b) {
+      final int parJour =
+          (b['jour'] as String? ?? '').compareTo(a['jour'] as String? ?? '');
+      if (parJour != 0) return parJour;
+      return _minutes(b['heure']).compareTo(_minutes(a['heure']));
+    });
     if (!mounted) return;
     setState(() {
       _courses = liste;
@@ -39,13 +52,13 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     });
   }
 
-  String _ligneLots(Map<String, dynamic> lignes, String cle) {
+  String _lots(Map<String, dynamic> lignes, String cle) {
     final List<dynamic> groupes = (lignes[cle] as List<dynamic>?) ?? const [];
-    if (groupes.isEmpty) return '—';
-    return groupes
+    final String texte = groupes
         .map((g) => (g as List<dynamic>).join(' '))
         .where((s) => s.isNotEmpty)
         .join(' | ');
+    return texte.isEmpty ? '—' : texte;
   }
 
   String _dateCourte(String jour) {
@@ -54,49 +67,59 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
   }
 
+  String _numeroCourse(String reference) {
+    final RegExpMatch? m = RegExp(r'C(\d+)').firstMatch(reference);
+    return m == null ? '—' : 'C${m.group(1)}';
+  }
+
+  Widget _ligne(String libelle, String valeur) {
+    return Text(
+      '$libelle : $valeur',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        color: AppColors.texte,
+        fontSize: 10,
+        height: 1.2,
+      ),
+    );
+  }
+
   Widget _bloc(Map<String, dynamic> c) {
     final List<dynamic> arr = (c['arrivee'] as List<dynamic>?) ?? const [];
     final Map<String, dynamic> lignes =
         Map<String, dynamic>.from((c['lignes'] as Map?) ?? {});
     final String arrivee = arr.isEmpty ? '—' : arr.join('-');
-
-    Widget ligne(String libelle, String valeur) => Text(
-          '$libelle : $valeur',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: AppColors.texte,
-            fontSize: 13,
-            height: 1.3,
-          ),
-        );
+    final String jour = c['jour']?.toString() ?? '';
+    final String reference = c['reference']?.toString() ?? '';
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(10),
+      margin: const EdgeInsets.only(bottom: 5),
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
       decoration: BoxDecoration(
         border: Border.all(color: AppColors.bordure),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${_dateCourte(c['jour'] as String)} · ${c['heure']} · ${c['reference']} · Arr. $arrivee',
+            '${_dateCourte(jour)} · ${_numeroCourse(reference)} · '
+            '${c['heure'] ?? ''} · Arr. $arrivee',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: AppColors.texte,
-              fontSize: 14,
+              fontSize: 11,
               fontWeight: FontWeight.bold,
+              height: 1.2,
             ),
           ),
-          const SizedBox(height: 4),
-          ligne('DM', _ligneLots(lignes, 'DM')),
-          ligne('H1', _ligneLots(lignes, 'H1')),
-          ligne('H2', _ligneLots(lignes, 'H2')),
-          ligne('H3', _ligneLots(lignes, 'H3')),
-          ligne('Out · Toc', _ligneLots(lignes, 'TOCA')),
+          _ligne('DM', _lots(lignes, 'DM')),
+          _ligne('H1', _lots(lignes, 'H1')),
+          _ligne('H2', _lots(lignes, 'H2')),
+          _ligne('H3', _lots(lignes, 'H3')),
+          _ligne('Out·Toc', _lots(lignes, 'TOCA')),
         ],
       ),
     );
@@ -123,7 +146,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                     ),
                   )
                 : ListView(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(8),
                     children: [for (final c in _courses) _bloc(c)],
                   ),
       ),
