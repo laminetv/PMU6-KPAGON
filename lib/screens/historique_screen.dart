@@ -38,7 +38,6 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
         }
       } catch (_) {}
     }
-    // La plus récente en haut : jour décroissant, puis heure décroissante
     liste.sort((a, b) {
       final int parJour =
           (b['jour'] as String? ?? '').compareTo(a['jour'] as String? ?? '');
@@ -52,12 +51,13 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     });
   }
 
+  // Groupes séparés par « | », numéros d'un groupe séparés par « · »
   String _lots(Map<String, dynamic> lignes, String cle) {
     final List<dynamic> groupes = (lignes[cle] as List<dynamic>?) ?? const [];
     final String texte = groupes
-        .map((g) => (g as List<dynamic>).join(' '))
+        .map((g) => (g as List<dynamic>).join('·'))
         .where((s) => s.isNotEmpty)
-        .join(' | ');
+        .join('|');
     return texte.isEmpty ? '—' : texte;
   }
 
@@ -72,15 +72,20 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     return m == null ? '—' : 'C${m.group(1)}';
   }
 
-  Widget _ligne(String libelle, String valeur) {
-    return Text(
-      '$libelle : $valeur',
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        color: AppColors.texte,
-        fontSize: 10,
-        height: 1.2,
+  // Une ligne réduite à la largeur de l'écran : aucun texte ne dépasse
+  Widget _texteAjuste(String texte, {required double taille, bool gras = false, Color? couleur}) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        texte,
+        maxLines: 1,
+        style: TextStyle(
+          color: couleur ?? AppColors.texte,
+          fontSize: taille,
+          fontWeight: gras ? FontWeight.bold : FontWeight.normal,
+          height: 1.2,
+        ),
       ),
     );
   }
@@ -103,23 +108,17 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '${_dateCourte(jour)} · ${_numeroCourse(reference)} · '
-            '${c['heure'] ?? ''} · Arr. $arrivee',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.texte,
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              height: 1.2,
-            ),
+          _texteAjuste(
+            '${_dateCourte(jour)} · ${_numeroCourse(reference)} · ${c['heure'] ?? ''}',
+            taille: 11,
+            gras: true,
           ),
-          _ligne('DM', _lots(lignes, 'DM')),
-          _ligne('H1', _lots(lignes, 'H1')),
-          _ligne('H2', _lots(lignes, 'H2')),
-          _ligne('H3', _lots(lignes, 'H3')),
-          _ligne('Out·Toc', _lots(lignes, 'TOCA')),
+          _texteAjuste('Arr. $arrivee', taille: 10, gras: true),
+          _texteAjuste('DM ${_lots(lignes, 'DM')}', taille: 10),
+          _texteAjuste('H1 ${_lots(lignes, 'H1')}', taille: 10),
+          _texteAjuste('H2 ${_lots(lignes, 'H2')}', taille: 10),
+          _texteAjuste('H3 ${_lots(lignes, 'H3')}', taille: 10),
+          _texteAjuste('O·T ${_lots(lignes, 'TOCA')}', taille: 10),
         ],
       ),
     );
