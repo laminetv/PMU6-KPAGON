@@ -214,6 +214,11 @@ class Planificateur extends ChangeNotifier {
     } catch (_) {}
   }
 
+  static String _jourIso([DateTime? d]) {
+    final DateTime n = d ?? DateTime.now();
+    return '${n.year}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
+  }
+
   String _cle(InfoCourse c) => '${dateDuJour()}|${c.reference}';
 
   int _minutesDe(String heure) {
@@ -320,7 +325,7 @@ class Planificateur extends ChangeNotifier {
     final String cle = _cle(s);
     final bool ecrit = await _ecrireHistorique({
       'cle': cle,
-      'jour': dateDuJour(),
+      'jour': _jourIso(),
       'heure': s.heure,
       'reference': s.reference,
       'arrivee': avecArrivee ? s.arrivee : <int>[],
@@ -608,8 +613,7 @@ class Planificateur extends ChangeNotifier {
     }
     _sauver();
   }
-
-  void _programmerPeriodes() {
+    void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfoCourse? c = _courseVigueur();
     if (c == null || _arrete) return;
