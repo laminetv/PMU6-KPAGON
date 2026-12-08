@@ -276,7 +276,7 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
-  // Écrit l'historique à la suite des autres écritures. Renvoie true seulement
+  // Écritures d'historique à la suite les unes des autres. Renvoie true seulement
   // si l'écriture a réussi.
   Future<bool> _ecrireHistorique(Map<String, dynamic> e) {
     final Future<bool> suite =
@@ -293,8 +293,12 @@ class Planificateur extends ChangeNotifier {
 
       final int i = liste.indexWhere((x) => (x as Map)['cle'] == e['cle']);
       if (i >= 0) {
+        // Entrée déjà créée au départ : on complète l'arrivée et les lignes
         if ((e['arrivee'] as List).isNotEmpty) {
           (liste[i] as Map)['arrivee'] = e['arrivee'];
+        }
+        if (e.containsKey('lignes')) {
+          (liste[i] as Map)['lignes'] = e['lignes'];
         }
       } else if (e.containsKey('lignes')) {
         liste.add(e);
@@ -317,24 +321,40 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
+  // Entrée d'historique d'une course : créée au départ, complétée à l'arrivée
+  Map<String, dynamic> _entree(InfoCourse c, {required bool avecArrivee}) => {
+        'cle': _cle(c),
+        'jour': _jourIso(),
+        'heure': c.heure,
+        'reference': c.reference,
+        'arrivee': avecArrivee ? c.arrivee : <int>[],
+        'lignes': {
+          for (final String k in ['DM', 'H1', 'H2', 'H3'])
+            k: _lignes[k] ?? const <List<int>>[],
+          'TOCA': _toca.isEmpty ? const <List<int>>[] : [_toca],
+        },
+      };
+
+  // Crée l'entrée dès que la course devient la course suivie
+  void _creerEntree(InfoCourse c) {
+    _ecrireHistorique(_entree(c, avecArrivee: false));
+  }
+
+  // Met à jour les lignes de la course suivie (sans toucher à l'arrivée)
+  void _majEntree() {
+    final InfoCourse? s = _suivie;
+    if (s == null) return;
+    _ecrireHistorique(_entree(s, avecArrivee: false));
+  }
+
   // Enregistre la course en attente. Les ovales ne sont vidés qu'après
   // une écriture réussie de l'historique.
   Future<bool> _archiver({required bool avecArrivee}) async {
     final InfoCourse? s = _suivie;
     if (s == null) return false;
     final String cle = _cle(s);
-    final bool ecrit = await _ecrireHistorique({
-      'cle': cle,
-      'jour': _jourIso(),
-      'heure': s.heure,
-      'reference': s.reference,
-      'arrivee': avecArrivee ? s.arrivee : <int>[],
-      'lignes': {
-        for (final String k in ['DM', 'H1', 'H2', 'H3'])
-          k: _lignes[k] ?? const <List<int>>[],
-        'TOCA': _toca.isEmpty ? const <List<int>>[] : [_toca],
-      },
-    });
+    final bool ecrit =
+        await _ecrireHistorique(_entree(s, avecArrivee: avecArrivee));
     if (!ecrit) return false;
 
     _archivees.add(cle);
@@ -346,7 +366,7 @@ class Planificateur extends ChangeNotifier {
     return true;
   }
 
-  // Prend pour course en attente la première course non archivée
+  // Prend pour course en attente la première course non archivée, et crée son entrée
   bool _adopter() {
     final InfosJour? i = infos;
     if (i == null || _suivie != null) return false;
@@ -354,6 +374,7 @@ class Planificateur extends ChangeNotifier {
       if (c == null || _archivees.contains(_cle(c))) continue;
       _suivie = c;
       _tentatives = 0;
+      _creerEntree(c);
       return true;
     }
     return false;
@@ -613,7 +634,8 @@ class Planificateur extends ChangeNotifier {
     }
     _sauver();
   }
-    void _programmerPeriodes() {
+
+  void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfoCourse? c = _courseVigueur();
     if (c == null || _arrete) return;
@@ -696,6 +718,7 @@ class Planificateur extends ChangeNotifier {
     }
     _majToca(n);
     _sauver();
+    _majEntree();
   }
 
   void _ecrire(String cle, int n, InfoCourse c) {
@@ -835,6 +858,7 @@ class Planificateur extends ChangeNotifier {
     _programmerDM();
     _programmerTardifs();
     _sauver();
+    _majEntree();
   }
 
   void _majDM(int n) {
