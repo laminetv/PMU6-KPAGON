@@ -20,7 +20,8 @@ class CollecteurPrincipal implements LecteurPronostic {
   static const String _googleCx = 'f1499834b9c6d48b7';
   static const int _plafondRequetesJour = 90;
   static const int _seuilEcart = 5;
-  static const int _dureeMemoireJours = 7;
+  static const int _dureeMemoireJours = 30;
+  static const int _echecsMaxAdresse = 3;
   static const int _liensMaxParSource = 5;
   static const String _cleEtat = 'collecteur_etat_v2';
   static const Set<String> _sitesProteges = {'Equidia'};
@@ -37,6 +38,7 @@ class CollecteurPrincipal implements LecteurPronostic {
 
   static final Map<String, List<String>> _adressesParSite = {};
   static final Map<String, String> _dateAdresses = {};
+  static final Map<String, int> _echecsAdresse = {};
 
   static final Map<String, int> _echecsParSite = {};
   static final Map<String, String> _dernierJourEchec = {};
@@ -83,6 +85,10 @@ class CollecteurPrincipal implements LecteurPronostic {
           Map<String, dynamic>.from(m['datesAdresses'] as Map? ?? {});
       d.forEach((k, v) => _dateAdresses[k] = v as String);
 
+      final Map<String, dynamic> ea =
+          Map<String, dynamic>.from(m['echecsAdresse'] as Map? ?? {});
+      ea.forEach((k, v) => _echecsAdresse[k] = (v as num).toInt());
+
       _jourCourant = m['jourGoogle'] as String? ?? '';
       _compteurGoogleJour = (m['compteurGoogle'] as num?)?.toInt() ?? 0;
     } catch (_) {}
@@ -98,6 +104,7 @@ class CollecteurPrincipal implements LecteurPronostic {
           'jours': _dernierJourEchec,
           'adresses': _adressesParSite,
           'datesAdresses': _dateAdresses,
+          'echecsAdresse': _echecsAdresse,
           'jourGoogle': _jourCourant,
           'compteurGoogle': _compteurGoogleJour,
         }),
@@ -148,9 +155,6 @@ class CollecteurPrincipal implements LecteurPronostic {
   ) async {
     await _chargerEtat();
     final bool protege = _sitesProteges.contains(_nomSite);
-    if (!protege && estEcarte(_nomSite)) {
-      return const ResultatCourse(EtatSite.inaccessible);
-    }
 
     final ResultatCourse r = await _lectureBrute(course, date, adresse);
 
@@ -200,15 +204,21 @@ class CollecteurPrincipal implements LecteurPronostic {
     bool auMoinsUnePageAccessible = false;
     List<int> meilleurPartiel = const [];
 
-    // 1. Adresses déjà trouvées pour ce site (valables pour toutes les périodes du jour)
+    // 1. Navigateur interne : adresses déjà trouvées pour ce site, sans recherche
     final List<String> connues =
         List<String>.from(_adressesParSite[cleSite] ?? const []);
     for (final String url in connues) {
       if (!dejaVues.add(url)) continue;
       final _ContenuPage? page = await _chargerEnFile(url);
-      if (page == null) continue;
+      if (page == null) {
+        _compterEchecAdresse(cleSite, url, date);
+        continue;
+      }
       auMoinsUnePageAccessible = true;
-      if (!_contientReference(page.texte + page.html, cible)) continue;
+      if (!_contientReference(page.texte + page.html, cible)) {
+        _compterEchecAdresse(cleSite, url, date);
+        continue;
+      }
       final List<int> nums = ExtracteurIntelligent.extraire(
         page.texte,
         page.html,
@@ -216,15 +226,17 @@ class CollecteurPrincipal implements LecteurPronostic {
         modeCotes: modeCotes,
       );
       if (nums.length >= 6) {
+        _echecsAdresse.remove(url);
         return ResultatCourse.numeros(
           EtatSite.accessibleAvecPronostic,
           nums.take(8).toList(),
         );
       }
+      _compterEchecAdresse(cleSite, url, date);
       if (nums.length > meilleurPartiel.length) meilleurPartiel = nums;
     }
 
-    // 2. Ancienne méthode (DuckDuckGo) : un seul passage, avant Google
+    // 2. Recherche DuckDuckGo : un seul passage, seulement si la mémoire n'a rien donné
     for (final String urlDdg in LocalisateurUrl.candidatsSecoursDuckDuckGo(
         adresse, cible, categorie: categorie)) {
       if (!dejaVues.add(urlDdg)) continue;
@@ -256,7 +268,7 @@ class CollecteurPrincipal implements LecteurPronostic {
       }
     }
 
-    // 3. API Google Custom Search : seulement si les étapes précédentes n'ont pas donné de pronostic
+    // 3. API Google : seulement si ni la mémoire ni DuckDuckGo n'ont donné de pronostic
     final List<String> requetes = LocalisateurUrl.requetesGoogle(
       _nomSite,
       adresse,
@@ -336,6 +348,17 @@ class CollecteurPrincipal implements LecteurPronostic {
           ? EtatSite.accessibleSansPronostic
           : EtatSite.inaccessible,
     );
+  }
+
+  // Un échec d'une adresse mémorisée : au 3e échec, elle est retirée de la mémoire
+  void _compterEchecAdresse(String cleSite, String url, DateTime date) {
+    final int n = (_echecsAdresse[url] ?? 0) + 1;
+    if (n >= _echecsMaxAdresse) {
+      _echecsAdresse.remove(url);
+      _adressesParSite[cleSite]?.remove(url);
+    } else {
+      _echecsAdresse[url] = n;
+    }
   }
 
   // Liens du domaine du site présents dans la page de résultats DuckDuckGo
