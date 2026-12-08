@@ -21,7 +21,6 @@ class CollecteurPrincipal implements LecteurPronostic {
   static const int _plafondRequetesJour = 90;
   static const int _seuilEcart = 5;
   static const int _dureeMemoireJours = 30;
-  static const int _echecsMaxAdresse = 3;
   static const int _liensMaxParSource = 5;
   static const String _cleEtat = 'collecteur_etat_v2';
   static const Set<String> _sitesProteges = {'Equidia'};
@@ -38,7 +37,6 @@ class CollecteurPrincipal implements LecteurPronostic {
 
   static final Map<String, List<String>> _adressesParSite = {};
   static final Map<String, String> _dateAdresses = {};
-  static final Map<String, int> _echecsAdresse = {};
 
   static final Map<String, int> _echecsParSite = {};
   static final Map<String, String> _dernierJourEchec = {};
@@ -85,10 +83,6 @@ class CollecteurPrincipal implements LecteurPronostic {
           Map<String, dynamic>.from(m['datesAdresses'] as Map? ?? {});
       d.forEach((k, v) => _dateAdresses[k] = v as String);
 
-      final Map<String, dynamic> ea =
-          Map<String, dynamic>.from(m['echecsAdresse'] as Map? ?? {});
-      ea.forEach((k, v) => _echecsAdresse[k] = (v as num).toInt());
-
       _jourCourant = m['jourGoogle'] as String? ?? '';
       _compteurGoogleJour = (m['compteurGoogle'] as num?)?.toInt() ?? 0;
     } catch (_) {}
@@ -104,7 +98,6 @@ class CollecteurPrincipal implements LecteurPronostic {
           'jours': _dernierJourEchec,
           'adresses': _adressesParSite,
           'datesAdresses': _dateAdresses,
-          'echecsAdresse': _echecsAdresse,
           'jourGoogle': _jourCourant,
           'compteurGoogle': _compteurGoogleJour,
         }),
@@ -175,18 +168,15 @@ class CollecteurPrincipal implements LecteurPronostic {
     _echecsParSite[_nomSite] = (_echecsParSite[_nomSite] ?? 0) + 1;
   }
 
-  // Reconnaît R1C2, R01C02, R1 C 2, R1-C2, R1.C2, R1/C2, R 1 C 2…
   static bool _contientReference(String texte, CibleLonaci cible) {
-    final RegExp motif = RegExp(
-      r'(?<![a-z0-9])r\s*0*' +
-          cible.reunion.toString() +
-          r'\s*[-._:/]?\s*c\s*0*' +
-          cible.course.toString() +
-          r'(?![0-9])',
-      caseSensitive: false,
-    );
-    return motif.hasMatch(texte);
+    final String ref = 'R${cible.reunion}C${cible.course}'.toLowerCase();
+    final String refZero =
+        'r${_deux(cible.reunion)}c${_deux(cible.course)}';
+    final String propre = texte.toLowerCase().replaceAll(RegExp(r'\s+'), '');
+    return propre.contains(ref) || propre.contains(refZero);
   }
+
+  static String _deux(int n) => n.toString().padLeft(2, '0');
 
   Future<ResultatCourse> _lectureBrute(
     InfoCourse course,
@@ -202,6 +192,7 @@ class CollecteurPrincipal implements LecteurPronostic {
 
     final Set<String> dejaVues = {};
     bool auMoinsUnePageAccessible = false;
+    bool adresseMemoriseeRepond = false;
     List<int> meilleurPartiel = const [];
 
     // 1. Navigateur interne : adresses déjà trouvées pour ce site, sans recherche
@@ -210,15 +201,10 @@ class CollecteurPrincipal implements LecteurPronostic {
     for (final String url in connues) {
       if (!dejaVues.add(url)) continue;
       final _ContenuPage? page = await _chargerEnFile(url);
-      if (page == null) {
-        _compterEchecAdresse(cleSite, url, date);
-        continue;
-      }
+      if (page == null) continue;
       auMoinsUnePageAccessible = true;
-      if (!_contientReference(page.texte + page.html, cible)) {
-        _compterEchecAdresse(cleSite, url, date);
-        continue;
-      }
+      if (!_contientReference(page.texte + page.html, cible)) continue;
+      adresseMemoriseeRepond = true;
       final List<int> nums = ExtracteurIntelligent.extraire(
         page.texte,
         page.html,
@@ -226,19 +212,20 @@ class CollecteurPrincipal implements LecteurPronostic {
         modeCotes: modeCotes,
       );
       if (nums.length >= 6) {
-        _echecsAdresse.remove(url);
         return ResultatCourse.numeros(
           EtatSite.accessibleAvecPronostic,
           nums.take(8).toList(),
         );
       }
-      _compterEchecAdresse(cleSite, url, date);
       if (nums.length > meilleurPartiel.length) meilleurPartiel = nums;
     }
 
-    // 2. Recherche DuckDuckGo : un seul passage, seulement si la mémoire n'a rien donné
-    for (final String urlDdg in LocalisateurUrl.candidatsSecoursDuckDuckGo(
-        adresse, cible, categorie: categorie)) {
+    // 2. Recherche DuckDuckGo : seulement si aucune adresse mémorisée ne répond
+    final List<String> ddg = adresseMemoriseeRepond
+        ? const []
+        : LocalisateurUrl.candidatsSecoursDuckDuckGo(adresse, cible,
+            categorie: categorie);
+    for (final String urlDdg in ddg) {
       if (!dejaVues.add(urlDdg)) continue;
       final _ContenuPage? page = await _chargerEnFile(urlDdg);
       if (page == null) continue;
@@ -268,13 +255,15 @@ class CollecteurPrincipal implements LecteurPronostic {
       }
     }
 
-    // 3. API Google : seulement si ni la mémoire ni DuckDuckGo n'ont donné de pronostic
-    final List<String> requetes = LocalisateurUrl.requetesGoogle(
-      _nomSite,
-      adresse,
-      cible,
-      categorie: categorie,
-    );
+    // 3. API Google : seulement si aucune adresse mémorisée ne répond
+    final List<String> requetes = adresseMemoriseeRepond
+        ? const []
+        : LocalisateurUrl.requetesGoogle(
+            _nomSite,
+            adresse,
+            cible,
+            categorie: categorie,
+          );
 
     for (final String q in requetes) {
       final _ReponseGoogle rep =
@@ -348,17 +337,6 @@ class CollecteurPrincipal implements LecteurPronostic {
           ? EtatSite.accessibleSansPronostic
           : EtatSite.inaccessible,
     );
-  }
-
-  // Un échec d'une adresse mémorisée : au 3e échec, elle est retirée de la mémoire
-  void _compterEchecAdresse(String cleSite, String url, DateTime date) {
-    final int n = (_echecsAdresse[url] ?? 0) + 1;
-    if (n >= _echecsMaxAdresse) {
-      _echecsAdresse.remove(url);
-      _adressesParSite[cleSite]?.remove(url);
-    } else {
-      _echecsAdresse[url] = n;
-    }
   }
 
   // Liens du domaine du site présents dans la page de résultats DuckDuckGo
