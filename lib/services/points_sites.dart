@@ -25,6 +25,9 @@ class PointsSites extends ChangeNotifier {
 
   int points(String site) => _points[site] ?? 0;
 
+  bool get selectionFaite =>
+      _retenus != null && _sitesVus.length > _nombreRetenus;
+
   bool estRetenu(String site) {
     if (_retenus == null || _sitesVus.length <= _nombreRetenus) return true;
     return _retenus!.contains(site);
