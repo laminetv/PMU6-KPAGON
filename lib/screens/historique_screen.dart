@@ -10,8 +10,12 @@ class HistoriqueScreen extends StatefulWidget {
   State<HistoriqueScreen> createState() => _HistoriqueScreenState();
 }
 
+class _Carte {
+  final List<Map<String, dynamic>?> cases = [null, null];
+}
+
 class _HistoriqueScreenState extends State<HistoriqueScreen> {
-  List<Map<String, dynamic>> _courses = [];
+  List<_Carte> _cartes = [];
   bool _charge = false;
 
   @override
@@ -20,11 +24,9 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     _charger();
   }
 
-  int _minutes(dynamic heure) {
-    final RegExpMatch? m =
-        RegExp(r'(\d{1,2})h(\d{2})').firstMatch(heure?.toString() ?? '');
-    if (m == null) return 0;
-    return int.parse(m.group(1)!) * 60 + int.parse(m.group(2)!);
+  int _numero(String reference) {
+    final RegExpMatch? m = RegExp(r'C(\d+)').firstMatch(reference);
+    return m == null ? 0 : int.parse(m.group(1)!);
   }
 
   Future<void> _charger() async {
@@ -38,20 +40,37 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
         }
       } catch (_) {}
     }
-    liste.sort((a, b) {
-      final int parJour =
-          (b['jour'] as String? ?? '').compareTo(a['jour'] as String? ?? '');
-      if (parJour != 0) return parJour;
-      return _minutes(b['heure']).compareTo(_minutes(a['heure']));
-    });
+
+    final Map<String, List<_Carte>> parJour = {};
+    for (final Map<String, dynamic> e in liste) {
+      final String jour = e['jour']?.toString() ?? '';
+      final List<_Carte> cartesDuJour = parJour.putIfAbsent(jour, () => []);
+      final int cote = _numero(e['reference']?.toString() ?? '') == 2 ? 1 : 0;
+      _Carte? cible;
+      for (final _Carte c in cartesDuJour) {
+        if (c.cases[cote] == null) {
+          cible = c;
+          break;
+        }
+      }
+      if (cible == null) {
+        cible = _Carte();
+        cartesDuJour.add(cible);
+      }
+      cible.cases[cote] = e;
+    }
+
+    final List<String> jours = parJour.keys.toList()
+      ..sort((a, b) => b.compareTo(a));
+    final List<_Carte> cartes = [for (final String j in jours) ...parJour[j]!];
+
     if (!mounted) return;
     setState(() {
-      _courses = liste;
+      _cartes = cartes;
       _charge = true;
     });
   }
 
-  // Groupes séparés par « | », numéros d'un groupe séparés par « · »
   String _lots(Map<String, dynamic> lignes, String cle) {
     final List<dynamic> groupes = (lignes[cle] as List<dynamic>?) ?? const [];
     final String texte = groupes
@@ -68,11 +87,10 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
   }
 
   String _numeroCourse(String reference) {
-    final RegExpMatch? m = RegExp(r'C(\d+)').firstMatch(reference);
-    return m == null ? '—' : 'C${m.group(1)}';
+    final int n = _numero(reference);
+    return n == 0 ? '—' : 'C$n';
   }
 
-  // Une ligne réduite à la largeur de l'écran : aucun texte ne dépasse
   Widget _texteAjuste(String texte, {required double taille, bool gras = false, Color? couleur}) {
     return FittedBox(
       fit: BoxFit.scaleDown,
@@ -90,7 +108,8 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     );
   }
 
-  Widget _bloc(Map<String, dynamic> c) {
+  Widget _cellule(Map<String, dynamic>? c) {
+    if (c == null) return const SizedBox.shrink();
     final List<dynamic> arr = (c['arrivee'] as List<dynamic>?) ?? const [];
     final Map<String, dynamic> lignes =
         Map<String, dynamic>.from((c['lignes'] as Map?) ?? {});
@@ -98,13 +117,8 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     final String jour = c['jour']?.toString() ?? '';
     final String reference = c['reference']?.toString() ?? '';
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 5),
+    return Padding(
       padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
-      decoration: BoxDecoration(
-        border: Border.all(color: AppColors.bordure),
-        borderRadius: BorderRadius.circular(5),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -124,6 +138,26 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     );
   }
 
+  Widget _carte(_Carte c) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 5),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.bordure),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: _cellule(c.cases[0])),
+            VerticalDivider(width: 1, thickness: 1, color: AppColors.bordure),
+            Expanded(child: _cellule(c.cases[1])),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -137,7 +171,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
       body: SafeArea(
         child: !_charge
             ? const SizedBox.shrink()
-            : _courses.isEmpty
+            : _cartes.isEmpty
                 ? const Center(
                     child: Text(
                       'Aucune course enregistrée',
@@ -146,7 +180,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                   )
                 : ListView(
                     padding: const EdgeInsets.all(8),
-                    children: [for (final c in _courses) _bloc(c)],
+                    children: [for (final c in _cartes) _carte(c)],
                   ),
       ),
     );
