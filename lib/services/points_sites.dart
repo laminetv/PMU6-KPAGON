@@ -10,6 +10,7 @@ class PointsSites extends ChangeNotifier {
 
   static const String _cle = 'points_v2';
   static const int _coursesCycle = 40;
+  static const int _coursesAmorcage = 14;
   static const int _nombreRetenus = 7;
 
   final Map<String, int> _points = {};
@@ -17,7 +18,9 @@ class PointsSites extends ChangeNotifier {
   final Set<String> _comptees = {};
   final Set<String> _sitesVus = {};
   int _nbCourses = 0;
+  int _nbAmorce = 0;
   List<String>? _retenus;
+  bool _premierCycle = true;
   bool _charge = false;
 
   int points(String site) => _points[site] ?? 0;
@@ -47,8 +50,10 @@ class PointsSites extends ChangeNotifier {
           ..clear()
           ..addAll(List<String>.from(m['sitesVus'] as List));
         _nbCourses = m['nbCourses'] as int? ?? 0;
+        _nbAmorce = m['nbAmorce'] as int? ?? _nbCourses;
         final dynamic r = m['retenus'];
         _retenus = r == null ? null : List<String>.from(r as List);
+        _premierCycle = m['premierCycle'] as bool? ?? (_retenus == null);
       }
     } catch (_) {}
     _charge = true;
@@ -83,6 +88,11 @@ class PointsSites extends ChangeNotifier {
       }
       _comptees.add(ref);
       _nbCourses++;
+      if (_premierCycle) {
+        _nbAmorce++;
+        _selectionner();
+        if (_nbAmorce >= _coursesAmorcage) _premierCycle = false;
+      }
       _pronos.removeWhere((k, _) => !k.startsWith('$jour|'));
       if (_nbCourses >= _coursesCycle) _clore();
       change = true;
@@ -108,24 +118,29 @@ class PointsSites extends ChangeNotifier {
     return total;
   }
 
-  void _clore() {
+  void _selectionner() {
     final List<String> vus = _sitesVus.toList();
     if (vus.length <= _nombreRetenus) {
       _retenus = vus;
-    } else {
-      final Set<String> anciens = (_retenus ?? const <String>[]).toSet();
-      vus.sort((a, b) {
-        final int parPoints = (_points[b] ?? 0).compareTo(_points[a] ?? 0);
-        if (parPoints != 0) return parPoints;
-        final bool ancienA = anciens.contains(a);
-        final bool ancienB = anciens.contains(b);
-        if (ancienA != ancienB) return ancienA ? -1 : 1;
-        return a.compareTo(b);
-      });
-      _retenus = vus.take(_nombreRetenus).toList();
+      return;
     }
+    final Map<String, int> ordre = {
+      for (int i = 0; i < vus.length; i++) vus[i]: i,
+    };
+    vus.sort((a, b) {
+      final int parPoints = (_points[b] ?? 0).compareTo(_points[a] ?? 0);
+      if (parPoints != 0) return parPoints;
+      return ordre[a]!.compareTo(ordre[b]!);
+    });
+    _retenus = vus.take(_nombreRetenus).toList();
+  }
+
+  void _clore() {
+    _premierCycle = false;
+    _selectionner();
     _points.clear();
     _nbCourses = 0;
+    _nbAmorce = 0;
   }
 
   Future<void> _sauver() async {
@@ -140,7 +155,9 @@ class PointsSites extends ChangeNotifier {
           'comptees': _comptees.toList(),
           'sitesVus': _sitesVus.toList(),
           'nbCourses': _nbCourses,
+          'nbAmorce': _nbAmorce,
           'retenus': _retenus,
+          'premierCycle': _premierCycle,
         }),
       );
     } catch (_) {}
