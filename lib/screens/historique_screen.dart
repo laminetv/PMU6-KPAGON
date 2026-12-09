@@ -11,7 +11,10 @@ class HistoriqueScreen extends StatefulWidget {
 }
 
 class _Carte {
-  final List<Map<String, dynamic>?> cases = [null, null];
+  _Carte(this.gauche, this.droite);
+
+  final Map<String, dynamic>? gauche;
+  final Map<String, dynamic>? droite;
 }
 
 class _HistoriqueScreenState extends State<HistoriqueScreen> {
@@ -24,9 +27,11 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     _charger();
   }
 
-  int _numero(String reference) {
-    final RegExpMatch? m = RegExp(r'C(\d+)').firstMatch(reference);
-    return m == null ? 0 : int.parse(m.group(1)!);
+  int _minutes(dynamic heure) {
+    final RegExpMatch? m =
+        RegExp(r'(\d{1,2})h(\d{2})').firstMatch(heure?.toString() ?? '');
+    if (m == null) return 0;
+    return int.parse(m.group(1)!) * 60 + int.parse(m.group(2)!);
   }
 
   Future<void> _charger() async {
@@ -41,28 +46,22 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
       } catch (_) {}
     }
 
-    final Map<String, List<_Carte>> parJour = {};
+    final Map<String, List<Map<String, dynamic>>> parJour = {};
     for (final Map<String, dynamic> e in liste) {
-      final String jour = e['jour']?.toString() ?? '';
-      final List<_Carte> cartesDuJour = parJour.putIfAbsent(jour, () => []);
-      final int cote = _numero(e['reference']?.toString() ?? '') == 2 ? 1 : 0;
-      _Carte? cible;
-      for (final _Carte c in cartesDuJour) {
-        if (c.cases[cote] == null) {
-          cible = c;
-          break;
-        }
-      }
-      if (cible == null) {
-        cible = _Carte();
-        cartesDuJour.add(cible);
-      }
-      cible.cases[cote] = e;
+      parJour.putIfAbsent(e['jour']?.toString() ?? '', () => []).add(e);
     }
 
     final List<String> jours = parJour.keys.toList()
       ..sort((a, b) => b.compareTo(a));
-    final List<_Carte> cartes = [for (final String j in jours) ...parJour[j]!];
+
+    final List<_Carte> cartes = [];
+    for (final String j in jours) {
+      final List<Map<String, dynamic>> du = parJour[j]!
+        ..sort((a, b) => _minutes(a['heure']).compareTo(_minutes(b['heure'])));
+      for (int i = 0; i < du.length; i += 2) {
+        cartes.add(_Carte(du[i], i + 1 < du.length ? du[i + 1] : null));
+      }
+    }
 
     if (!mounted) return;
     setState(() {
@@ -87,11 +86,12 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
   }
 
   String _numeroCourse(String reference) {
-    final int n = _numero(reference);
-    return n == 0 ? '—' : 'C$n';
+    final RegExpMatch? m = RegExp(r'C(\d+)').firstMatch(reference);
+    return m == null ? '—' : 'C${m.group(1)}';
   }
 
-  Widget _texteAjuste(String texte, {required double taille, bool gras = false, Color? couleur}) {
+  Widget _texteAjuste(String texte,
+      {required double taille, bool gras = false, Color? couleur}) {
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -149,9 +149,9 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(child: _cellule(c.cases[0])),
+            Expanded(child: _cellule(c.gauche)),
             VerticalDivider(width: 1, thickness: 1, color: AppColors.bordure),
-            Expanded(child: _cellule(c.cases[1])),
+            Expanded(child: _cellule(c.droite)),
           ],
         ),
       ),
