@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/affichage_site.dart';
 import '../models/site.dart';
+import '../services/points_sites.dart';
 import '../theme/app_theme.dart';
 
 class CarteSite extends StatelessWidget {
@@ -54,6 +55,9 @@ class CarteSite extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool etoile = PointsSites.instance.selectionFaite &&
+        PointsSites.instance.estRetenu(site.nom);
+
     return GestureDetector(
       onLongPress: onAppuiLong,
       child: Container(
@@ -66,7 +70,6 @@ class CarteSite extends StatelessWidget {
         ),
         child: Row(
           children: [
-            // Cercle d'état à gauche : couleur de l'état, chiffre des points
             Container(
               width: 40,
               height: 40,
@@ -89,13 +92,29 @@ class CarteSite extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    site.nom,
-                    style: const TextStyle(
-                      color: AppColors.texte,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
+                  Row(
+                    children: [
+                      if (etoile)
+                        const Text(
+                          '★ ',
+                          style: TextStyle(
+                            color: Color(0xFFFFC107),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                      Flexible(
+                        child: Text(
+                          site.nom,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.texte,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const Divider(color: AppColors.bordure, height: 12),
                   Text(
@@ -120,7 +139,6 @@ class CarteSite extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            // Compteur de réponses à droite, avec « réponses/couches » dessous
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
