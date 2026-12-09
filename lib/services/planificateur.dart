@@ -300,7 +300,7 @@ class Planificateur extends ChangeNotifier {
         if (e.containsKey('lignes')) {
           (liste[i] as Map)['lignes'] = e['lignes'];
         }
-      } else if (e.containsKey('lignes')) {
+      } else if (e.containsKey('jour')) {
         liste.add(e);
       }
 
@@ -338,6 +338,21 @@ class Planificateur extends ChangeNotifier {
   // Crée l'entrée dès que la course devient la course suivie
   void _creerEntree(InfoCourse c) {
     _ecrireHistorique(_entree(c, avecArrivee: false));
+  }
+
+  // Crée à la réception de LONACI l'entrée de chaque course transmise, sans pronostics
+  void _creerEntreesCaptees(InfosJour lu) {
+    for (final InfoCourse? c in [lu.course1, lu.course2]) {
+      if (c == null || _archivees.contains(_cle(c))) continue;
+      if (_suivie != null && c.reference == _suivie!.reference) continue;
+      _ecrireHistorique({
+        'cle': _cle(c),
+        'jour': _jourIso(),
+        'heure': c.heure,
+        'reference': c.reference,
+        'arrivee': <int>[],
+      });
+    }
   }
 
   // Met à jour les lignes de la course suivie (sans toucher à l'arrivée)
@@ -584,6 +599,7 @@ class Planificateur extends ChangeNotifier {
     try {
       final InfosJour lu = await lecteur.lire();
       _appliquerLecture(lu);
+      _creerEntreesCaptees(lu);
       _completerSansArrivee();
       await _verifierArchivage();
       return true;
@@ -591,8 +607,7 @@ class Planificateur extends ChangeNotifier {
       return false;
     }
   }
-
-  void _verifierCourse(InfoCourse c) {
+    void _verifierCourse(InfoCourse c) {
     if (_refSynthese != c.reference) {
       _reinitialiser();
       _refSynthese = c.reference;
