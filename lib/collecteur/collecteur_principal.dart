@@ -356,7 +356,8 @@ class CollecteurPrincipal implements LecteurPronostic {
           : EtatSite.inaccessible,
     );
   }
-    // Un échec d'une adresse mémorisée : au 3e échec, elle est retirée de la mémoire
+
+  // Un échec d'une adresse mémorisée : au 3e échec, elle est retirée de la mémoire
   void _compterEchecAdresse(String cleSite, String url, DateTime date) {
     final int n = (_echecsAdresse[url] ?? 0) + 1;
     if (n >= _echecsMaxAdresse) {
@@ -497,4 +498,81 @@ class CollecteurPrincipal implements LecteurPronostic {
     return completer.future;
   }
 
-  Future<_ContenuPage?> _chargerViaWebView(
+  Future<_ContenuPage?> _chargerViaWebView(String url) async {
+    final Completer<_ContenuPage?> completer = Completer<_ContenuPage?>();
+    HeadlessInAppWebView? headless;
+
+    try {
+      headless = HeadlessInAppWebView(
+        initialUrlRequest: URLRequest(url: WebUri(url)),
+        initialSettings: InAppWebViewSettings(
+          userAgent: _userAgentDesktop,
+          javaScriptEnabled: true,
+          loadsImagesAutomatically: false,
+          blockNetworkImage: true,
+          cacheEnabled: true,
+        ),
+        onLoadStop: (controller, loadedUrl) async {
+          try {
+            await Future<void>.delayed(const Duration(milliseconds: 1200));
+            final dynamic rawTexte = await controller.evaluateJavascript(
+              source: 'document.body ? document.body.innerText : ""',
+            );
+            final dynamic rawHtml = await controller.evaluateJavascript(
+              source:
+                  'document.documentElement ? document.documentElement.outerHTML : ""',
+            );
+            final String texte = rawTexte?.toString() ?? '';
+            final String html = rawHtml?.toString() ?? '';
+            if (!completer.isCompleted) {
+              completer.complete(
+                texte.isEmpty && html.isEmpty
+                    ? null
+                    : _ContenuPage(texte: texte, html: html),
+              );
+            }
+          } catch (_) {
+            if (!completer.isCompleted) completer.complete(null);
+          }
+        },
+        onReceivedError: (controller, request, error) {
+          if (request.isForMainFrame ?? true) {
+            if (!completer.isCompleted) completer.complete(null);
+          }
+        },
+      );
+
+      await headless.run();
+      return await completer.future.timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => null,
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      try {
+        await headless?.dispose();
+      } catch (_) {}
+    }
+  }
+}
+
+class _ReponseGoogle {
+  const _ReponseGoogle({
+    required this.liens,
+    required this.numerosDirects,
+  });
+
+  final List<String> liens;
+  final List<int> numerosDirects;
+}
+
+class _ContenuPage {
+  const _ContenuPage({
+    required this.texte,
+    required this.html,
+  });
+
+  final String texte;
+  final String html;
+}
