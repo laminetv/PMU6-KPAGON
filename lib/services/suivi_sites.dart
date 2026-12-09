@@ -72,6 +72,14 @@ class SuiviSites extends ChangeNotifier {
     return nouveau.length >= actuel.length ? nouveau : actuel;
   }
 
+  bool _memesNumeros(List<int> a, List<int> b) {
+    if (a.length < nombreNumerosMini || a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   int complets(int n) =>
       _etats.values.where((e) => _liste(e, n).length >= nombreNumeros).length;
 
@@ -208,7 +216,8 @@ class SuiviSites extends ChangeNotifier {
       _prevenir();
     }
   }
-    Future<void> relireSeuls(InfosJour infos, Set<String> noms) async {
+
+  Future<void> relireSeuls(InfosJour infos, Set<String> noms) async {
     final List<LecteurPronostic> cibles =
         lecteurs.where((l) => noms.contains(l.nomSite)).toList();
     if (cibles.isEmpty) return;
@@ -222,8 +231,7 @@ class SuiviSites extends ChangeNotifier {
     if (lire2 && e.c2.length < nombreNumeros) return false;
     return true;
   }
-
-  Future<bool> _lireUn(
+    Future<bool> _lireUn(
       LecteurPronostic l, InfosJour infos, DateTime date) async {
     final _EtatLecture e = _etats[l.nomSite]!;
     final InfoCourse? c1 = infos.course1;
@@ -243,10 +251,12 @@ class SuiviSites extends ChangeNotifier {
     bool complet = true;
     try {
       final List<ResultatCourse> resultats = [];
+      List<int> numerosC1 = const [];
       if (lire1) {
         final ResultatCourse r = await l.lire(c1, date, adresse);
         resultats.add(r);
         e.couches++;
+        numerosC1 = r.numeros;
         if (r.numeros.length >= nombreNumerosMini) {
           e.c1 = _meilleur(e.c1, r.numeros);
         }
@@ -262,15 +272,20 @@ class SuiviSites extends ChangeNotifier {
         final ResultatCourse r = await l.lire(c2, date, adresse);
         resultats.add(r);
         e.couches++;
-        if (r.numeros.length >= nombreNumerosMini) {
-          e.c2 = _meilleur(e.c2, r.numeros);
-        }
-        if (r.numeros.length >= nombreNumeros) {
-          e.reponses++;
-          PointsSites.instance
-              .enregistrerProno(c2.reference, l.nomSite, r.numeros);
-        } else {
+        if (_memesNumeros(numerosC1, r.numeros)) {
+          e.c2 = const [];
           complet = false;
+        } else {
+          if (r.numeros.length >= nombreNumerosMini) {
+            e.c2 = _meilleur(e.c2, r.numeros);
+          }
+          if (r.numeros.length >= nombreNumeros) {
+            e.reponses++;
+            PointsSites.instance
+                .enregistrerProno(c2.reference, l.nomSite, r.numeros);
+          } else {
+            complet = false;
+          }
         }
       }
       e.etat = _etatFinal(e, numeroCourseVigueur(infos), resultats);
