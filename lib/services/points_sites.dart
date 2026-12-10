@@ -11,7 +11,7 @@ class PointsSites extends ChangeNotifier {
   static const String _cle = 'points_v2';
   static const int _coursesCycle = 40;
   static const int _coursesAmorcage = 14;
-  static const int _nombreRetenus = 7;
+  static const int _nombreRetenus = 5;
 
   final Map<String, int> _points = {};
   final Map<String, int> _reponses = {};
@@ -113,17 +113,33 @@ class PointsSites extends ChangeNotifier {
     }
   }
 
+  // Zone 1 = 1re à 3e de l'arrivée, zone 2 = 4e à 6e.
+  // Un numéro seul vaut 0. Zone 1 : 3 points par numéro si 2 numéros ou plus de zone 1,
+  // sinon 2 points si validé par la zone 2. Zone 2 : le premier numéro valide,
+  // les suivants comptent 1 point ; un numéro de zone 2 seul compte 1 point
+  // s'il accompagne au moins 2 numéros de zone 1.
   static int _pointsPour(List<int> prono, List<int> arrivee6) {
-    final List<int> top3 = arrivee6.take(3).toList();
-    final List<int> dans6 =
-        prono.where((n) => arrivee6.contains(n)).toList();
-    int total = 0;
-    for (final int n in dans6) {
-      if (top3.contains(n) && dans6.length >= 2) {
-        total += 2;
+    final List<int> zone1 = [];
+    final List<int> zone2 = [];
+    for (final int n in prono) {
+      final int rang = arrivee6.indexOf(n);
+      if (rang < 0) continue;
+      if (rang < 3) {
+        zone1.add(n);
       } else {
-        total += 1;
+        zone2.add(n);
       }
+    }
+    int total = 0;
+    if (zone1.length >= 2) {
+      total += 3 * zone1.length;
+    } else if (zone1.length == 1 && zone2.isNotEmpty) {
+      total += 2;
+    }
+    if (zone2.length >= 2) {
+      total += zone2.length - 1;
+    } else if (zone2.length == 1 && zone1.length >= 2) {
+      total += 1;
     }
     return total;
   }
