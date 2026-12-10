@@ -14,6 +14,7 @@ class PointsSites extends ChangeNotifier {
   static const int _nombreRetenus = 7;
 
   final Map<String, int> _points = {};
+  final Map<String, int> _reponses = {};
   final Map<String, List<int>> _pronos = {};
   final Set<String> _comptees = {};
   final Set<String> _sitesVus = {};
@@ -24,6 +25,8 @@ class PointsSites extends ChangeNotifier {
   bool _charge = false;
 
   int points(String site) => _points[site] ?? 0;
+
+  int reponses(String site) => _reponses[site] ?? 0;
 
   bool get selectionFaite =>
       _retenus != null && _sitesVus.length > _nombreRetenus;
@@ -42,6 +45,9 @@ class PointsSites extends ChangeNotifier {
         _points
           ..clear()
           ..addAll(Map<String, int>.from(m['points'] as Map));
+        _reponses
+          ..clear()
+          ..addAll(Map<String, int>.from(m['reponses'] as Map? ?? {}));
         _pronos
           ..clear()
           ..addAll((m['pronos'] as Map).map((k, v) =>
@@ -87,6 +93,7 @@ class PointsSites extends ChangeNotifier {
         final String site = cle.substring(prefixe.length);
         final int gagnes = _pointsPour(_pronos[cle]!, arrivee6);
         _points[site] = (_points[site] ?? 0) + gagnes;
+        _reponses[site] = (_reponses[site] ?? 0) + 1;
         _pronos.remove(cle);
       }
       _comptees.add(ref);
@@ -142,6 +149,7 @@ class PointsSites extends ChangeNotifier {
     _premierCycle = false;
     _selectionner();
     _points.clear();
+    _reponses.clear();
     _nbCourses = 0;
     _nbAmorce = 0;
   }
@@ -154,6 +162,7 @@ class PointsSites extends ChangeNotifier {
         _cle,
         jsonEncode({
           'points': _points,
+          'reponses': _reponses,
           'pronos': _pronos,
           'comptees': _comptees.toList(),
           'sitesVus': _sitesVus.toList(),
