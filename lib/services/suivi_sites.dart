@@ -11,7 +11,7 @@ const int nombreNumerosMini = 4;
 
 const int lotTaille = 4;
 
-const int nombreSitesSynthese = 7;
+const int nombreSitesSynthese = 5;
 
 int numeroCourseVigueur(InfosJour i) {
   final InfoCourse? c1 = i.course1;
@@ -231,7 +231,8 @@ class SuiviSites extends ChangeNotifier {
     if (lire2 && e.c2.length < nombreNumeros) return false;
     return true;
   }
-    Future<bool> _lireUn(
+
+  Future<bool> _lireUn(
       LecteurPronostic l, InfosJour infos, DateTime date) async {
     final _EtatLecture e = _etats[l.nomSite]!;
     final InfoCourse? c1 = infos.course1;
