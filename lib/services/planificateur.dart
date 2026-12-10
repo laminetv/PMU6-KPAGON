@@ -32,6 +32,8 @@ class Planificateur extends ChangeNotifier {
 
   // Ligne « Outsider · Toca » : numéros hors synthèse et hors lignes DM, H1, H2, H3
   List<int> _toca = const [];
+  // Toca est figée dès que H1 est écrite : plus de recalcul, historique possible
+  bool _tocaFigee = false;
 
   // Course dont les ovales restent affichés jusqu'à son archivage
   InfoCourse? _suivie;
@@ -178,6 +180,7 @@ class Planificateur extends ChangeNotifier {
       _dernierClassement =
           List<int>.from(m['dernierClassement'] as List? ?? const []);
       _toca = List<int>.from(m['toca'] as List? ?? const []);
+      _tocaFigee = m['tocaFigee'] as bool? ?? false;
       final dynamic s = m['suivie'];
       _suivie =
           s == null ? null : _depuisJson(Map<String, dynamic>.from(s as Map));
@@ -205,6 +208,7 @@ class Planificateur extends ChangeNotifier {
           'dmTraitees': _dmTraitees.toList(),
           'dernierClassement': _dernierClassement,
           'toca': _toca,
+          'tocaFigee': _tocaFigee,
           'suivie': _suivie == null ? null : _versJson(_suivie!),
           'tentatives': _tentatives,
           'archivees': _archivees.toList(),
@@ -321,7 +325,8 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
-  // Entrée d'historique d'une course : créée au départ, complétée à l'arrivée
+  // Entrée d'historique d'une course : créée au départ, complétée à l'arrivée.
+  // La ligne Outsider · Toca n'est enregistrée qu'une fois figée (fin de H1).
   Map<String, dynamic> _entree(InfoCourse c, {required bool avecArrivee}) => {
         'cle': _cle(c),
         'jour': _jourIso(),
@@ -331,7 +336,9 @@ class Planificateur extends ChangeNotifier {
         'lignes': {
           for (final String k in ['DM', 'H1', 'H2', 'H3'])
             k: _lignes[k] ?? const <List<int>>[],
-          'TOCA': _toca.isEmpty ? const <List<int>>[] : [_toca],
+          'TOCA': _tocaFigee && _toca.isNotEmpty
+              ? [_toca]
+              : const <List<int>>[],
         },
       };
 
@@ -621,6 +628,7 @@ class Planificateur extends ChangeNotifier {
     _dmChangementJusquA = null;
     _dernierClassement = const [];
     _toca = const [];
+    _tocaFigee = false;
     _sauver();
   }
 
@@ -644,6 +652,7 @@ class Planificateur extends ChangeNotifier {
               ? _basesH1(_dernierClassement)
               : _sixChevaux(_dernierClassement);
         }
+        if (p.key == 'H1') _tocaFigee = true;
         _figees.add(p.key);
       }
     }
@@ -742,6 +751,10 @@ class Planificateur extends ChangeNotifier {
     _dernierClassement = cl;
     _lignes[cle] = cle == 'H1' ? _basesH1(cl) : _sixChevaux(cl);
     _figees.add(cle);
+    if (cle == 'H1') {
+      _majToca(n);
+      _tocaFigee = true;
+    }
     _etape(3, EtatEtape.terminee,
         'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
   }
@@ -760,9 +773,9 @@ class Planificateur extends ChangeNotifier {
 
   // Ligne « Outsider · Toca » : numéros hors synthèse et hors lignes DM, H1, H2,
   // H3, classés par nombre de sites qui les citent (2 ou plus d'abord, puis 1),
-  // 6 au maximum. Recalculée à chaque passage.
+  // 6 au maximum. Recalculée à chaque passage tant qu'elle n'est pas figée (fin de H1).
   void _majToca(int n) {
-    if (suivi.complets(n) < 1) return;
+    if (_tocaFigee || suivi.complets(n) < 1) return;
     final Set<int> retenus = _classement(n).take(6).toSet();
     for (final String k in ['DM', 'H1', 'H2', 'H3']) {
       for (final List<int> g in _lignes[k] ?? const <List<int>>[]) {
