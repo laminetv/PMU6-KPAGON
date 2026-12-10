@@ -59,6 +59,17 @@ class CollecteurPrincipal implements LecteurPronostic {
   static String _jourDe(DateTime d) =>
       '${d.year}-${deux(d.month)}-${deux(d.day)}';
 
+  // Lit une date « année-mois-jour », avec ou sans zéro devant
+  static DateTime? _lireJour(String texte) {
+    final List<String> p = texte.split('-');
+    if (p.length != 3) return null;
+    final int? a = int.tryParse(p[0]);
+    final int? m = int.tryParse(p[1]);
+    final int? j = int.tryParse(p[2]);
+    if (a == null || m == null || j == null) return null;
+    return DateTime(a, m, j);
+  }
+
   static Future<void> _chargerEtat() async {
     if (_etatCharge) return;
     _etatCharge = true;
@@ -113,14 +124,21 @@ class CollecteurPrincipal implements LecteurPronostic {
     } catch (_) {}
   }
 
+  // Ne supprime une adresse que si sa date est lisible et a plus de 30 jours.
+  // Une date illisible est remise à aujourd'hui, pour ne pas perdre l'adresse.
   static void _nettoyerAdresses(DateTime date) {
     final DateTime limite =
         date.subtract(const Duration(days: _dureeMemoireJours));
     final List<String> vieilles = [];
-    _dateAdresses.forEach((k, v) {
-      final DateTime? d = DateTime.tryParse(v);
-      if (d == null || d.isBefore(limite)) vieilles.add(k);
-    });
+    for (final MapEntry<String, String> e
+        in List<MapEntry<String, String>>.of(_dateAdresses.entries)) {
+      final DateTime? d = _lireJour(e.value);
+      if (d == null) {
+        _dateAdresses[e.key] = _jourDe(date);
+      } else if (d.isBefore(limite)) {
+        vieilles.add(e.key);
+      }
+    }
     for (final String k in vieilles) {
       _dateAdresses.remove(k);
       _adressesParSite.remove(k);
@@ -356,8 +374,7 @@ class CollecteurPrincipal implements LecteurPronostic {
           : EtatSite.inaccessible,
     );
   }
-
-  // Un échec d'une adresse mémorisée : au 3e échec, elle est retirée de la mémoire
+    // Un échec d'une adresse mémorisée : au 3e échec, elle est retirée de la mémoire
   void _compterEchecAdresse(String cleSite, String url, DateTime date) {
     final int n = (_echecsAdresse[url] ?? 0) + 1;
     if (n >= _echecsMaxAdresse) {
