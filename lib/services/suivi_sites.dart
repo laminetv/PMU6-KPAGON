@@ -84,12 +84,17 @@ class SuiviSites extends ChangeNotifier {
   int complets(int n) =>
       _etats.values.where((e) => _liste(e, n).length >= nombreNumeros).length;
 
+  // Sites retenus qui ont des numéros pour la course. Si aucun site retenu
+  // n'en a, la synthèse prend les autres sites qui en ont, classés par points.
   List<MapEntry<String, _EtatLecture>> _participants(int n) {
-    final List<MapEntry<String, _EtatLecture>> repondus = _etats.entries
-        .where((e) =>
-            PointsSites.instance.estRetenu(e.key) &&
-            _liste(e.value, n).length >= nombreNumerosMini)
+    final List<MapEntry<String, _EtatLecture>> avecNumeros = _etats.entries
+        .where((e) => _liste(e.value, n).length >= nombreNumerosMini)
         .toList();
+
+    List<MapEntry<String, _EtatLecture>> repondus = avecNumeros
+        .where((e) => PointsSites.instance.estRetenu(e.key))
+        .toList();
+    if (repondus.isEmpty) repondus = avecNumeros;
 
     final Map<String, int> ordre = {
       for (int i = 0; i < lecteurs.length; i++) lecteurs[i].nomSite: i,
@@ -232,7 +237,8 @@ class SuiviSites extends ChangeNotifier {
     if (lire2 && e.c2.length < nombreNumeros) return false;
     return true;
   }
-    Future<bool> _lireUn(
+
+  Future<bool> _lireUn(
       LecteurPronostic l, InfosJour infos, DateTime date) async {
     final _EtatLecture e = _etats[l.nomSite]!;
     final InfoCourse? c1 = infos.course1;
