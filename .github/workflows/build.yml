@@ -52,8 +52,8 @@ jobs:
           EOF
 
           cat << 'EOF' > fix_gradle.py
-          import re
-          path = "android/app/build.gradle.kts" if __import__("os").path.exists("android/app/build.gradle.kts") else "android/app/build.gradle"
+          import os
+          path = "android/app/build.gradle.kts" if os.path.exists("android/app/build.gradle.kts") else "android/app/build.gradle"
           with open(path, "r") as f:
               content = f.read()
           if path.endswith(".kts"):
@@ -133,8 +133,11 @@ jobs:
       - name: Supprimer le test par défaut
         run: rm -rf test
 
-      - name: Donner le nom à l'application sur le téléphone
-        run: sed -i 's/android:label="[^"]*"/android:label="PMU6-KPAGON"/' android/app/src/main/AndroidManifest.xml
+      - name: Donner le nom et activer Internet sur le téléphone
+        run: |
+          sed -i 's/android:label="[^"]*"/android:label="PMU6-KPAGON"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <application android:usesCleartextTraffic="true"|' android/app/src/main/AndroidManifest.xml
+          grep -n "INTERNET" android/app/src/main/AndroidManifest.xml
 
       - name: Installer les dépendances
         run: flutter pub get
@@ -147,7 +150,7 @@ jobs:
           done
 
       - name: Compiler l'APK signé
-        run: flutter build apk --release
+        run: flutter build apk --release --no-shrink
 
       - name: Nommer l'APK avec la version
         run: mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/PMU6-KPAGON-v6.apk
