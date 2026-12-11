@@ -12,9 +12,11 @@ class PointsSites extends ChangeNotifier {
   static const int _coursesCycle = 40;
   static const int _coursesAmorcage = 14;
   static const int _nombreRetenus = 5;
+  static const int _minimumConnexion = 4;
 
   final Map<String, int> _points = {};
-  final Map<String, int> _reponses = {};
+  final Map<String, int> _connexions = {};
+  final Set<String> _connexionsFaites = {};
   final Map<String, List<int>> _pronos = {};
   final Set<String> _comptees = {};
   final Set<String> _sitesVus = {};
@@ -26,7 +28,7 @@ class PointsSites extends ChangeNotifier {
 
   int points(String site) => _points[site] ?? 0;
 
-  int reponses(String site) => _reponses[site] ?? 0;
+  int reponses(String site) => _connexions[site] ?? 0;
 
   bool get selectionFaite =>
       _retenus != null && _sitesVus.length > _nombreRetenus;
@@ -45,9 +47,12 @@ class PointsSites extends ChangeNotifier {
         _points
           ..clear()
           ..addAll(Map<String, int>.from(m['points'] as Map));
-        _reponses
+        _connexions
           ..clear()
-          ..addAll(Map<String, int>.from(m['reponses'] as Map? ?? {}));
+          ..addAll(Map<String, int>.from(m['connexions'] as Map? ?? {}));
+        _connexionsFaites
+          ..clear()
+          ..addAll(List<String>.from(m['connexionsFaites'] as List? ?? const []));
         _pronos
           ..clear()
           ..addAll((m['pronos'] as Map).map((k, v) =>
@@ -77,6 +82,17 @@ class PointsSites extends ChangeNotifier {
     await _sauver();
   }
 
+  Future<void> enregistrerConnexion(
+      String reference, String site, int nombreNumeros) async {
+    if (reference.isEmpty || nombreNumeros < _minimumConnexion) return;
+    final String cle = '${dateDuJour()}|$reference|$site';
+    if (_connexionsFaites.contains(cle)) return;
+    _connexionsFaites.add(cle);
+    _connexions[site] = (_connexions[site] ?? 0) + 1;
+    await _sauver();
+    notifyListeners();
+  }
+
   Future<void> compterArrivees(InfosJour infos) async {
     if (!_charge) return;
     final String jour = dateDuJour();
@@ -93,7 +109,6 @@ class PointsSites extends ChangeNotifier {
         final String site = cle.substring(prefixe.length);
         final int gagnes = _pointsPour(_pronos[cle]!, arrivee6);
         _points[site] = (_points[site] ?? 0) + gagnes;
-        _reponses[site] = (_reponses[site] ?? 0) + 1;
         _pronos.remove(cle);
       }
       _comptees.add(ref);
@@ -165,7 +180,8 @@ class PointsSites extends ChangeNotifier {
     _premierCycle = false;
     _selectionner();
     _points.clear();
-    _reponses.clear();
+    _connexions.clear();
+    _connexionsFaites.clear();
     _nbCourses = 0;
     _nbAmorce = 0;
   }
@@ -178,7 +194,8 @@ class PointsSites extends ChangeNotifier {
         _cle,
         jsonEncode({
           'points': _points,
-          'reponses': _reponses,
+          'connexions': _connexions,
+          'connexionsFaites': _connexionsFaites.toList(),
           'pronos': _pronos,
           'comptees': _comptees.toList(),
           'sitesVus': _sitesVus.toList(),
