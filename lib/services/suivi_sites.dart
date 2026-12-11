@@ -190,6 +190,25 @@ class SuiviSites extends ChangeNotifier {
     return 'lu à ${d.hour}h${deux(d.minute)}';
   }
 
+  // Point de connexion : un seul par site et par course, accordé à partir de
+  // l'ouverture de H1 si le site a au moins 4 numéros pour la course en vigueur,
+  // même s'il les a lus plus tôt.
+  Future<void> _crediterSite(
+      String nom, InfosJour infos, DateTime date) async {
+    final _EtatLecture? e = _etats[nom];
+    if (e == null) return;
+    final int nv = numeroCourseVigueur(infos);
+    final InfoCourse? cv = nv == 1 ? infos.course1 : infos.course2;
+    if (cv == null || cv.terminee) return;
+    final DateTime? depart = CalendrierLectures.depart(cv, date);
+    if (depart == null) return;
+    final DateTime debut = depart.subtract(const Duration(minutes: 60));
+    if (date.isBefore(debut) || !date.isBefore(depart)) return;
+    final int nb = nv == 1 ? e.c1.length : e.c2.length;
+    if (nb < nombreNumerosMini) return;
+    await PointsSites.instance.enregistrerConnexion(cv.reference, nom, nb);
+  }
+
   Future<void> lancer(InfosJour infos) async {
     if (_enCours) return;
     _enCours = true;
@@ -197,6 +216,9 @@ class SuiviSites extends ChangeNotifier {
     final int n = numeroCourseVigueur(infos);
 
     try {
+      for (final LecteurPronostic l in lecteurs) {
+        await _crediterSite(l.nomSite, infos, date);
+      }
       List<LecteurPronostic> aLire = List.of(lecteurs);
       for (int tour = 1; tour <= 3 && aLire.isNotEmpty && !_arrete; tour++) {
         final List<LecteurPronostic> manquants = [];
@@ -247,6 +269,8 @@ class SuiviSites extends ChangeNotifier {
     final bool lire2 = c2 != null && !c2.terminee;
     if (!lire1 && !lire2) return true;
 
+    await _crediterSite(l.nomSite, infos, date);
+
     if (_dejaComplet(e, lire1, lire2)) return true;
 
     final String adresse = adresseDe(l.nomSite);
@@ -294,21 +318,7 @@ class SuiviSites extends ChangeNotifier {
         }
       }
 
-      final int nv = numeroCourseVigueur(infos);
-      final InfoCourse? cv = nv == 1 ? c1 : c2;
-      if (cv != null && !cv.terminee) {
-        final DateTime? depart = CalendrierLectures.depart(cv, date);
-        if (depart != null) {
-          final DateTime debut = depart.subtract(const Duration(minutes: 60));
-          final bool dansFenetre =
-              !date.isBefore(debut) && date.isBefore(depart);
-          final int nbVigueur = nv == 1 ? e.c1.length : e.c2.length;
-          if (dansFenetre) {
-            await PointsSites.instance
-                .enregistrerConnexion(cv.reference, l.nomSite, nbVigueur);
-          }
-        }
-      }
+      await _crediterSite(l.nomSite, infos, date);
 
       e.etat = _etatFinal(e, numeroCourseVigueur(infos), resultats);
       if (resultats.any((r) => r.etat != EtatSite.inaccessible)) {
