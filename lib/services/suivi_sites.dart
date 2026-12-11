@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../models/affichage_site.dart';
 import '../models/site.dart';
+import 'calendrier_lectures.dart';
 import 'lecteur_pronostic.dart';
 import 'lecteur_site.dart';
 import 'points_sites.dart';
@@ -63,7 +64,7 @@ class SuiviSites extends ChangeNotifier {
   CompteursSite compteursDe(String nomSite) {
     final _EtatLecture? e = _etats[nomSite];
     if (e == null) return const CompteursSite(0, 0);
-    return CompteursSite(e.couches, e.reponses);
+    return CompteursSite(e.couches, PointsSites.instance.reponses(nomSite));
   }
 
   List<int> _liste(_EtatLecture e, int n) => n == 1 ? e.c1 : e.c2;
@@ -231,8 +232,7 @@ class SuiviSites extends ChangeNotifier {
     if (lire2 && e.c2.length < nombreNumeros) return false;
     return true;
   }
-
-  Future<bool> _lireUn(
+    Future<bool> _lireUn(
       LecteurPronostic l, InfosJour infos, DateTime date) async {
     final _EtatLecture e = _etats[l.nomSite]!;
     final InfoCourse? c1 = infos.course1;
@@ -262,7 +262,6 @@ class SuiviSites extends ChangeNotifier {
           e.c1 = _meilleur(e.c1, r.numeros);
         }
         if (r.numeros.length >= nombreNumeros) {
-          e.reponses++;
           PointsSites.instance
               .enregistrerProno(c1.reference, l.nomSite, r.numeros);
         } else {
@@ -281,7 +280,6 @@ class SuiviSites extends ChangeNotifier {
             e.c2 = _meilleur(e.c2, r.numeros);
           }
           if (r.numeros.length >= nombreNumeros) {
-            e.reponses++;
             PointsSites.instance
                 .enregistrerProno(c2.reference, l.nomSite, r.numeros);
           } else {
@@ -289,6 +287,23 @@ class SuiviSites extends ChangeNotifier {
           }
         }
       }
+
+      final int nv = numeroCourseVigueur(infos);
+      final InfoCourse? cv = nv == 1 ? c1 : c2;
+      if (cv != null && !cv.terminee) {
+        final DateTime? depart = CalendrierLectures.depart(cv, date);
+        if (depart != null) {
+          final DateTime debut = depart.subtract(const Duration(minutes: 60));
+          final bool dansFenetre =
+              !date.isBefore(debut) && date.isBefore(depart);
+          final int nbVigueur = nv == 1 ? e.c1.length : e.c2.length;
+          if (dansFenetre) {
+            await PointsSites.instance
+                .enregistrerConnexion(cv.reference, l.nomSite, nbVigueur);
+          }
+        }
+      }
+
       e.etat = _etatFinal(e, numeroCourseVigueur(infos), resultats);
       if (resultats.any((r) => r.etat != EtatSite.inaccessible)) {
         e.heure = DateTime.now();
