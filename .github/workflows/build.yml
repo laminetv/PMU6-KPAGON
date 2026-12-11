@@ -3,6 +3,9 @@ name: Build APK
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,8 +24,86 @@ jobs:
         with:
           channel: stable
 
-      - name: Créer les dossiers natifs Android (si absents)
-        run: flutter create --platforms=android --project-name pronostics_app .
+      - name: Créer les dossiers natifs Android avec identifiant fixe
+        run: flutter create --platforms=android --org com.laminetv.pmu6 --project-name pronostics_app .
+
+      - name: Créer ou récupérer la clé de signature unique
+        run: |
+          mkdir -p .keystore
+          if [ ! -f .keystore/pmu6.jks ]; then
+            echo "Création de la clé de signature unique..."
+            keytool -genkey -v -keystore .keystore/pmu6.jks -keyalg RSA -keysize 2048 -validity 10000 -alias pmu6key -storepass pmu6pass2026 -keypass pmu6pass2026 -dname "CN=LamineTV, OU=PMU6, O=KPAGON, L=Abidjan, S=Lagunes, C=CI"
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@https://github.com"
+            git add -f .keystore/pmu6.jks
+            git commit -m "Ajout de la cle de signature fixe"
+            git push
+          else
+            echo "Clé de signature fixe trouvée !"
+          fi
+
+      - name: Configurer la signature dans Android
+        run: |
+          cat << 'EOF' > android/key.properties
+          storePassword=pmu6pass2026
+          keyPassword=pmu6pass2026
+          keyAlias=pmu6key
+          storeFile=../../.keystore/pmu6.jks
+          EOF
+
+          cat << 'EOF' > fix_gradle.py
+          import re
+          path = "android/app/build.gradle.kts" if __import__("os").path.exists("android/app/build.gradle.kts") else "android/app/build.gradle"
+          with open(path, "r") as f:
+              content = f.read()
+          if path.endswith(".kts"):
+              signing_cfg = '''
+          import java.util.Properties
+          import java.io.FileInputStream
+          val keystoreProperties = Properties()
+          val keystorePropertiesFile = rootProject.file("key.properties")
+          if (keystorePropertiesFile.exists()) {
+              keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+          }
+          '''
+              content = signing_cfg + content
+              block = '''
+              signingConfigs {
+                  create("release") {
+                      keyAlias = keystoreProperties.getProperty("keyAlias")
+                      keyPassword = keystoreProperties.getProperty("keyPassword")
+                      storeFile = file(keystoreProperties.getProperty("storeFile"))
+                      storePassword = keystoreProperties.getProperty("storePassword")
+                  }
+              }
+              '''
+              content = content.replace("buildTypes {", block + "\n    buildTypes {")
+              content = content.replace("signingConfigs.getByName(\"debug\")", "signingConfigs.getByName(\"release\")")
+          else:
+              signing_cfg = '''
+          def keystoreProperties = new Properties()
+          def keystorePropertiesFile = rootProject.file('key.properties')
+          if (keystorePropertiesFile.exists()) {
+              keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+          }
+          '''
+              content = signing_cfg + content
+              block = '''
+              signingConfigs {
+                  release {
+                      keyAlias keystoreProperties['keyAlias']
+                      keyPassword keystoreProperties['keyPassword']
+                      storeFile file(keystoreProperties['storeFile'])
+                      storePassword keystoreProperties['storePassword']
+                  }
+              }
+              '''
+              content = content.replace("buildTypes {", block + "\n    buildTypes {")
+              content = content.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
+          with open(path, "w") as f:
+              f.write(content)
+          EOF
+          python3 fix_gradle.py
 
       - name: Bloquer l'orientation en portrait
         run: |
@@ -65,11 +146,11 @@ jobs:
             echo "Corrigé : $f"
           done
 
-      - name: Compiler l'APK
-        run: flutter build apk --debug
+      - name: Compiler l'APK signé
+        run: flutter build apk --release
 
       - name: Nommer l'APK avec la version
-        run: mv build/app/outputs/flutter-apk/app-debug.apk build/app/outputs/flutter-apk/PMU6-KPAGON-v6.apk
+        run: mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/PMU6-KPAGON-v6.apk
 
       - name: Déposer l'APK à télécharger
         uses: actions/upload-artifact@v4
