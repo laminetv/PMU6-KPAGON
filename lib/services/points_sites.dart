@@ -9,9 +9,9 @@ class PointsSites extends ChangeNotifier {
   static final PointsSites instance = PointsSites._();
 
   static const String _cle = 'points_v2';
-  static const int _coursesCycle = 28;
+  static const int _coursesCycle = 18;
   static const int _coursesAmorcage = 14;
-  static const int _nombreRetenus = 5;
+  static const int _nombreRetenus = 4;
   static const int _minimumConnexion = 4;
 
   final Map<String, int> _points = {};
