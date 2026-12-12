@@ -21,33 +21,51 @@ class ExtracteurIntelligent {
 
     if (modeCotes) {
       final List<int> parCotes = _extraireParCotes(htmlPage, textePage, cible);
-      if (parCotes.length >= 6) return parCotes.take(8).toList();
+      if (parCotes.length >= 6 && !_suiteFausse(parCotes)) {
+        return parCotes.take(8).toList();
+      }
     }
 
     final List<int> parBloc = _extraireParBloc(textePage, cible);
-    if (parBloc.length >= 6) return parBloc.take(8).toList();
+    if (parBloc.length >= 6 && !_suiteFausse(parBloc)) {
+      return parBloc.take(8).toList();
+    }
 
     final List<int> parProno =
         _extraireSuitePronostic(textePage, cible, minLongueur: 6);
-    if (parProno.length >= 6) return parProno.take(8).toList();
+    if (parProno.length >= 6 && !_suiteFausse(parProno)) {
+      return parProno.take(8).toList();
+    }
 
     if (!modeCotes) {
       final List<int> secoursCotes =
           _extraireParCotes(htmlPage, textePage, cible);
-      if (secoursCotes.length >= 6) return secoursCotes.take(8).toList();
+      if (secoursCotes.length >= 6 && !_suiteFausse(secoursCotes)) {
+        return secoursCotes.take(8).toList();
+      }
     }
 
     final List<int> pronoCourt =
         _extraireSuitePronostic(textePage, cible, minLongueur: 3);
-    if (pronoCourt.length >= 3) return pronoCourt;
+    if (pronoCourt.length >= 3 && !_suiteFausse(pronoCourt)) return pronoCourt;
 
     if (modeCotes) {
       final List<int> cotesCourtes =
           _extraireParCotes(htmlPage, textePage, cible);
-      if (cotesCourtes.length >= 3) return cotesCourtes;
+      if (cotesCourtes.length >= 3 && !_suiteFausse(cotesCourtes)) {
+        return cotesCourtes;
+      }
     }
 
     return const [];
+  }
+
+  static bool _suiteFausse(List<int> nums) {
+    if (nums.length < 6) return false;
+    for (int i = 0; i < 6; i++) {
+      if (nums[i] != i + 1) return false;
+    }
+    return true;
   }
 
   static bool _correspondCourse(String texte, CibleLonaci cible) {
@@ -244,7 +262,7 @@ class ExtracteurIntelligent {
       for (final int n in candidats) {
         if (!uniques.contains(n)) uniques.add(n);
       }
-      if (uniques.length >= minLongueur) {
+      if (uniques.length >= minLongueur && !_suiteFausse(uniques)) {
         return uniques.take(8).toList();
       }
     }
