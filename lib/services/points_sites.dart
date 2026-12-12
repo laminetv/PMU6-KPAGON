@@ -9,6 +9,7 @@ class PointsSites extends ChangeNotifier {
   static final PointsSites instance = PointsSites._();
 
   static const String _cle = 'points_v2';
+  static const String _cleLectures = 'lectures_v1';
   static const int _coursesCycle = 18;
   static const int _coursesAmorcage = 14;
   static const int _nombreRetenus = 4;
@@ -18,6 +19,7 @@ class PointsSites extends ChangeNotifier {
   final Map<String, int> _connexions = {};
   final Set<String> _connexionsFaites = {};
   final Map<String, List<int>> _pronos = {};
+  final Map<String, List<int>> _lectures = {};
   final Set<String> _comptees = {};
   final Set<String> _sitesVus = {};
   int _nbCourses = 0;
@@ -29,6 +31,12 @@ class PointsSites extends ChangeNotifier {
   int points(String site) => _points[site] ?? 0;
 
   int reponses(String site) => _connexions[site] ?? 0;
+
+  List<int>? pronoDu(String reference, String site) =>
+      _pronos['${dateDuJour()}|$reference|$site'];
+
+  List<int>? lectureDu(String reference, String site) =>
+      _lectures['${dateDuJour()}|$reference|$site'];
 
   bool get selectionFaite =>
       _retenus != null && _sitesVus.length > _nombreRetenus;
@@ -70,6 +78,17 @@ class PointsSites extends ChangeNotifier {
         _premierCycle = m['premierCycle'] as bool? ?? (_retenus == null);
       }
     } catch (_) {}
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? brutL = prefs.getString(_cleLectures);
+      if (brutL != null) {
+        final Map<String, dynamic> l = jsonDecode(brutL) as Map<String, dynamic>;
+        _lectures
+          ..clear()
+          ..addAll((l['lectures'] as Map? ?? {}).map((k, v) =>
+              MapEntry(k as String, List<int>.from(v as List))));
+      }
+    } catch (_) {}
     _charge = true;
     notifyListeners();
   }
@@ -80,6 +99,25 @@ class PointsSites extends ChangeNotifier {
     _sitesVus.add(site);
     _pronos['${dateDuJour()}|$reference|$site'] = numeros.take(6).toList();
     await _sauver();
+  }
+
+  Future<void> enregistrerLecture(
+      String reference, String site, List<int> numeros) async {
+    if (reference.isEmpty || numeros.length < _minimumConnexion) return;
+    final String cle = '${dateDuJour()}|$reference|$site';
+    final List<int>? actuel = _lectures[cle];
+    if (actuel != null && _memesNumeros(actuel, numeros)) return;
+    if (actuel != null && numeros.length < actuel.length) return;
+    _lectures[cle] = numeros.take(8).toList();
+    await _sauverLectures();
+  }
+
+  bool _memesNumeros(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   Future<void> enregistrerConnexion(
@@ -111,6 +149,7 @@ class PointsSites extends ChangeNotifier {
         _points[site] = (_points[site] ?? 0) + gagnes;
         _pronos.remove(cle);
       }
+      _lectures.removeWhere((k, _) => k.startsWith(prefixe));
       _comptees.add(ref);
       _nbCourses++;
       if (_premierCycle) {
@@ -124,6 +163,7 @@ class PointsSites extends ChangeNotifier {
     }
     if (change) {
       await _sauver();
+      await _sauverLectures();
       notifyListeners();
     }
   }
@@ -204,6 +244,19 @@ class PointsSites extends ChangeNotifier {
           'retenus': _retenus,
           'premierCycle': _premierCycle,
         }),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _sauverLectures() async {
+    if (!_charge) return;
+    try {
+      final String jour = dateDuJour();
+      _lectures.removeWhere((k, _) => !k.startsWith('$jour|'));
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _cleLectures,
+        jsonEncode({'lectures': _lectures}),
       );
     } catch (_) {}
   }
