@@ -70,11 +70,16 @@ class SuiviSites extends ChangeNotifier {
   List<int> _liste(_EtatLecture e, int n) => n == 1 ? e.c1 : e.c2;
 
   List<int> _meilleur(List<int> actuel, List<int> nouveau) {
-    return nouveau.length >= actuel.length ? nouveau : actuel;
+    if (actuel.isEmpty) return nouveau;
+    if (nouveau.length > actuel.length) return nouveau;
+    if (nouveau.length == actuel.length && !_memesNumeros(actuel, nouveau)) {
+      return nouveau;
+    }
+    return actuel;
   }
 
   bool _memesNumeros(List<int> a, List<int> b) {
-    if (a.length < nombreNumerosMini || a.length != b.length) return false;
+    if (a.length != b.length) return false;
     for (int i = 0; i < a.length; i++) {
       if (a[i] != b[i]) return false;
     }
@@ -84,8 +89,6 @@ class SuiviSites extends ChangeNotifier {
   int complets(int n) =>
       _etats.values.where((e) => _liste(e, n).length >= nombreNumeros).length;
 
-  // Sites retenus qui ont des numéros pour la course. Si aucun site retenu
-  // n'en a, la synthèse prend les autres sites qui en ont, classés par points.
   List<MapEntry<String, _EtatLecture>> _participants(int n) {
     final List<MapEntry<String, _EtatLecture>> avecNumeros = _etats.entries
         .where((e) => _liste(e.value, n).length >= nombreNumerosMini)
@@ -190,9 +193,6 @@ class SuiviSites extends ChangeNotifier {
     return 'lu à ${d.hour}h${deux(d.minute)}';
   }
 
-  // Point de connexion : un seul par site et par course, accordé à partir de
-  // l'ouverture de H1 si le site a au moins 4 numéros pour la course en vigueur,
-  // même s'il les a lus plus tôt.
   Future<void> _crediterSite(
       String nom, InfosJour infos, DateTime date) async {
     final _EtatLecture? e = _etats[nom];
@@ -209,6 +209,29 @@ class SuiviSites extends ChangeNotifier {
     await PointsSites.instance.enregistrerConnexion(cv.reference, nom, nb);
   }
 
+  void _restaurerDepuisMemoire(InfosJour infos) {
+    final InfoCourse? c1 = infos.course1;
+    final InfoCourse? c2 = infos.course2;
+    final int n = numeroCourseVigueur(infos);
+    for (final LecteurPronostic l in lecteurs) {
+      final _EtatLecture e = _etats[l.nomSite]!;
+      if (c1 != null && !c1.terminee) {
+        final List<int>? p = PointsSites.instance.lectureDu(c1.reference, l.nomSite) ??
+            PointsSites.instance.pronoDu(c1.reference, l.nomSite);
+        if (p != null) e.c1 = _meilleur(e.c1, p);
+      }
+      if (c2 != null && !c2.terminee) {
+        final List<int>? p = PointsSites.instance.lectureDu(c2.reference, l.nomSite) ??
+            PointsSites.instance.pronoDu(c2.reference, l.nomSite);
+        if (p != null) e.c2 = _meilleur(e.c2, p);
+      }
+      if (!e.enCours && _liste(e, n).length >= nombreNumeros) {
+        e.etat = EtatSite.accessibleAvecPronostic;
+        e.lu = true;
+      }
+    }
+  }
+
   Future<void> lancer(InfosJour infos) async {
     if (_enCours) return;
     _enCours = true;
@@ -216,6 +239,7 @@ class SuiviSites extends ChangeNotifier {
     final int n = numeroCourseVigueur(infos);
 
     try {
+      _restaurerDepuisMemoire(infos);
       for (final LecteurPronostic l in lecteurs) {
         await _crediterSite(l.nomSite, infos, date);
       }
@@ -250,6 +274,7 @@ class SuiviSites extends ChangeNotifier {
         lecteurs.where((l) => noms.contains(l.nomSite)).toList();
     if (cibles.isEmpty) return;
     final DateTime date = DateTime.now();
+    _restaurerDepuisMemoire(infos);
     await Future.wait(cibles.map((l) => _lireUn(l, infos, date)));
     _prevenir();
   }
@@ -265,8 +290,10 @@ class SuiviSites extends ChangeNotifier {
     final _EtatLecture e = _etats[l.nomSite]!;
     final InfoCourse? c1 = infos.course1;
     final InfoCourse? c2 = infos.course2;
-    final bool lire1 = c1 != null && !c1.terminee;
-    final bool lire2 = c2 != null && !c2.terminee;
+    final bool lire1 =
+        c1 != null && !c1.terminee && e.c1.length < nombreNumeros;
+    final bool lire2 =
+        c2 != null && !c2.terminee && e.c2.length < nombreNumeros;
     if (!lire1 && !lire2) return true;
 
     await _crediterSite(l.nomSite, infos, date);
@@ -282,7 +309,7 @@ class SuiviSites extends ChangeNotifier {
     bool complet = true;
     try {
       final List<ResultatCourse> resultats = [];
-      List<int> numerosC1 = const [];
+      List<int> numerosC1 = e.c1;
       if (lire1) {
         final ResultatCourse r = await l.lire(c1, date, adresse);
         resultats.add(r);
@@ -290,6 +317,8 @@ class SuiviSites extends ChangeNotifier {
         numerosC1 = r.numeros;
         if (r.numeros.length >= nombreNumerosMini) {
           e.c1 = _meilleur(e.c1, r.numeros);
+          await PointsSites.instance
+              .enregistrerLecture(c1.reference, l.nomSite, e.c1);
         }
         if (r.numeros.length >= nombreNumeros) {
           PointsSites.instance
@@ -303,11 +332,12 @@ class SuiviSites extends ChangeNotifier {
         resultats.add(r);
         e.couches++;
         if (_memesNumeros(numerosC1, r.numeros)) {
-          e.c2 = const [];
           complet = false;
         } else {
           if (r.numeros.length >= nombreNumerosMini) {
             e.c2 = _meilleur(e.c2, r.numeros);
+            await PointsSites.instance
+                .enregistrerLecture(c2.reference, l.nomSite, e.c2);
           }
           if (r.numeros.length >= nombreNumeros) {
             PointsSites.instance
@@ -336,8 +366,6 @@ class SuiviSites extends ChangeNotifier {
     return complet;
   }
 
-  // Vert dès que la course en vigueur a son pronostic complet (6 numéros),
-  // même si l'autre course n'en a pas encore.
   EtatSite _etatFinal(
       _EtatLecture e, int n, List<ResultatCourse> resultats) {
     if (resultats.isEmpty) return EtatSite.accessibleSansPronostic;
