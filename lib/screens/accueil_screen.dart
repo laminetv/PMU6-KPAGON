@@ -122,6 +122,7 @@ class AccueilScreen extends StatefulWidget {
 class _AccueilScreenState extends State<AccueilScreen>
     with SingleTickerProviderStateMixin {
   bool _fenetreOuverte = false;
+  bool _actualisationEnCours = false;
   late List<Site> _sites;
   late final AnimationController _rotation;
   late final Planificateur _plan;
@@ -174,6 +175,24 @@ class _AccueilScreenState extends State<AccueilScreen>
     } else {
       _rotation.stop();
       _rotation.value = 0;
+    }
+
+    final bool actuel = _plan.actualise;
+    if (actuel && !_actualisationEnCours) {
+      _actualisationEnCours = true;
+      _bip(1);
+    } else if (!actuel && _actualisationEnCours) {
+      _actualisationEnCours = false;
+      _bip(3);
+    }
+  }
+
+  Future<void> _bip(int fois) async {
+    for (int i = 0; i < fois; i++) {
+      await SystemSound.play(SystemSoundType.alert);
+      if (i < fois - 1) {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
     }
   }
 
@@ -497,7 +516,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-    @override
+      @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -836,6 +855,8 @@ class _AccueilScreenState extends State<AccueilScreen>
         final List<int> toca =
             _plan.ligne('TOCA').isEmpty ? const [] : _plan.ligne('TOCA').first;
 
+        final List<int> synthese = _suivi.topSynthese(_plan.numeroVigueur);
+
         return Container(
           decoration: BoxDecoration(
             border: Border.all(color: AppColors.bordure),
@@ -851,7 +872,11 @@ class _AccueilScreenState extends State<AccueilScreen>
                     base: true,
                     bouton: null,
                     compte: _compte('DM', depart, maintenant),
-                    contenu: _plan.ligne('DM'),
+                    contenu: [
+                      _tranche(synthese, 0, 1),
+                      _tranche(synthese, 1, 3),
+                      _tranche(synthese, 3, 6),
+                    ],
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: true,
@@ -891,6 +916,11 @@ class _AccueilScreenState extends State<AccueilScreen>
       },
     );
   }
+}
+
+List<int> _tranche(List<int> liste, int debut, int fin) {
+  if (liste.length <= debut) return const [];
+  return liste.sublist(debut, liste.length < fin ? liste.length : fin);
 }
 
 Color _couleurEtape(EtatEtape e) {
