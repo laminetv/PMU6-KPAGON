@@ -139,7 +139,7 @@ class _AccueilScreenState extends State<AccueilScreen>
     ServicePremierPlan.demanderPermissions();
     PackageInfo.fromPlatform().then((p) {
       if (!mounted) return;
-      setState(() => _version = 'V${p.version}');
+      setState(() => _version = 'V${p.version} (${p.buildNumber})');
     });
     _sites = List.of(sitesParDefaut);
     _rotation = AnimationController(
