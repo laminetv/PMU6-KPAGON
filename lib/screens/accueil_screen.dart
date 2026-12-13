@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../collecteur/collecteur_principal.dart';
 import '../data/sites_par_defaut.dart';
 import '../models/site.dart';
@@ -25,7 +26,6 @@ import 'ecran_code.dart';
 import 'historique_screen.dart';
 
 const String _telephone = '+235  05 05 71 72 73';
-const String _version = 'V11';
 const Color _couleurTelephone = Color(0xFF1E88E5);
 const Color _couleurHeureCourse = Color(0xFFE53935);
 
@@ -124,6 +124,7 @@ class _AccueilScreenState extends State<AccueilScreen>
     with SingleTickerProviderStateMixin {
   bool _fenetreOuverte = false;
   bool _actualisationEnCours = false;
+  String _version = '';
   late List<Site> _sites;
   late final AnimationController _rotation;
   late final Planificateur _plan;
@@ -136,6 +137,10 @@ class _AccueilScreenState extends State<AccueilScreen>
     PointsSites.instance.charger();
     ServicePremierPlan.initialiser();
     ServicePremierPlan.demanderPermissions();
+    PackageInfo.fromPlatform().then((p) {
+      if (!mounted) return;
+      setState(() => _version = 'V${p.version}');
+    });
     _sites = List.of(sitesParDefaut);
     _rotation = AnimationController(
       vsync: this,
@@ -378,146 +383,7 @@ class _AccueilScreenState extends State<AccueilScreen>
             fontSize: 15,
             fontWeight: FontWeight.bold,
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _texteCourse(int numero) {
-    final InfoCourse? c =
-        numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
-
-    if (c == null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            '${numero == 1 ? '1re' : '2e'} course : '
-            '${_plan.enCours ? 'lecture en cours…' : 'en attente'}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-                color: AppColors.texte,
-                fontSize: 16,
-                fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _plan.message,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-                color: AppColors.texteSecondaire, fontSize: 13),
-          ),
-        ],
-      );
-    }
-
-    final String pastille = c.reference.replaceFirstMapped(
-      RegExp(r'^(R\d+)(C\d+)$'),
-      (m) => '${m[1]}\n${m[2]}',
-    );
-
-    final bool aDetail = c.distance.isNotEmpty;
-
-    return Row(
-      children: [
-        Container(
-          width: 54,
-          height: 54,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: c.terminee
-                ? const Color(0xFF4A4A4A)
-                : const Color(0xFFEF8A2E),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text(
-            pastille.isEmpty ? '—' : pastille,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              height: 1.1,
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    c.heure,
-                    maxLines: 1,
-                    style: const TextStyle(
-                      color: _couleurHeureCourse,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      height: 1.0,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      c.hippodrome,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.texteSecondaire,
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        height: 1.0,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              Text(
-                c.nom,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.texte,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  height: 1.0,
-                ),
-              ),
-              if (aDetail)
-                Text(
-                  '${c.discipline} · ${c.distance} · ${c.partants} partants',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.texte,
-                    fontSize: 13,
-                    height: 1.0,
-                  ),
-                ),
-              if (!c.terminee)
-                Text(
-                  _ligneResultat(c),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.texteSecondaire,
-                    fontSize: 11,
-                    height: 1.0,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-    @override
+            @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -612,11 +478,11 @@ class _AccueilScreenState extends State<AccueilScreen>
                                       ),
                                     ),
                                     const Spacer(),
-                                    const Padding(
-                                      padding: EdgeInsets.only(right: 4),
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 4),
                                       child: Text(
                                         _version,
-                                        style: TextStyle(
+                                        style: const TextStyle(
                                           color: AppColors.texteSecondaire,
                                           fontSize: 12,
                                           fontWeight: FontWeight.bold,
@@ -1275,4 +1141,3 @@ Widget _boutonRond(String texte,
           ),
   );
 }
-  
