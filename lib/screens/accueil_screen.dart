@@ -516,7 +516,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-      @override
+    @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -857,6 +857,11 @@ class _AccueilScreenState extends State<AccueilScreen>
 
         final List<int> synthese = _suivi.topSynthese(_plan.numeroVigueur);
 
+        final _Compte? cDM = _compte('DM', depart, maintenant);
+        final _Compte? cH1 = _compte('H1', depart, maintenant);
+        final _Compte? cH2 = _compte('H2', depart, maintenant);
+        final _Compte? cH3 = _compte('H3', depart, maintenant);
+
         return Container(
           decoration: BoxDecoration(
             border: Border.all(color: AppColors.bordure),
@@ -871,12 +876,12 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [1, 2, 3],
                     base: true,
                     bouton: null,
-                    compte: _compte('DM', depart, maintenant),
-                    contenu: [
-                      _tranche(synthese, 0, 1),
-                      _tranche(synthese, 1, 3),
-                      _tranche(synthese, 3, 6),
-                    ],
+                    compte: cDM,
+                    contenu: _periode(cDM, synthese, const [
+                      [0, 1],
+                      [1, 3],
+                      [3, 6],
+                    ]),
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: true,
@@ -885,8 +890,12 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [1, 2, 3],
                     base: true,
                     bouton: 'H1',
-                    compte: _compte('H1', depart, maintenant),
-                    contenu: _plan.ligne('H1'),
+                    compte: cH1,
+                    contenu: _periode(cH1, synthese, const [
+                      [0, 1],
+                      [1, 3],
+                      [3, 6],
+                    ]),
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: true),
@@ -894,8 +903,11 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [3, 3],
                     base: false,
                     bouton: 'H2',
-                    compte: _compte('H2', depart, maintenant),
-                    contenu: _plan.ligne('H2'),
+                    compte: cH2,
+                    contenu: _periode(cH2, synthese, const [
+                      [0, 3],
+                      [3, 6],
+                    ]),
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: true),
@@ -903,8 +915,11 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [3, 3],
                     base: false,
                     bouton: 'H3',
-                    compte: _compte('H3', depart, maintenant),
-                    contenu: _plan.ligne('H3'),
+                    compte: cH3,
+                    contenu: _periode(cH3, synthese, const [
+                      [0, 3],
+                      [3, 6],
+                    ]),
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: false),
@@ -916,6 +931,15 @@ class _AccueilScreenState extends State<AccueilScreen>
       },
     );
   }
+}
+
+List<List<int>> _periode(
+  _Compte? compte,
+  List<int> synthese,
+  List<List<int>> plages,
+) {
+  if (compte == null) return const [];
+  return [for (final List<int> p in plages) _tranche(synthese, p[0], p[1])];
 }
 
 List<int> _tranche(List<int> liste, int debut, int fin) {
