@@ -69,6 +69,8 @@ class SuiviSites extends ChangeNotifier {
 
   List<int> _liste(_EtatLecture e, int n) => n == 1 ? e.c1 : e.c2;
 
+  // Une nouvelle lecture remplace l'ancienne seulement si elle est plus complète,
+  // ou de même taille mais différente. Une lecture vide ou plus courte ne change rien.
   List<int> _meilleur(List<int> actuel, List<int> nouveau) {
     if (actuel.isEmpty) return nouveau;
     if (nouveau.length > actuel.length) return nouveau;
@@ -211,7 +213,6 @@ class SuiviSites extends ChangeNotifier {
   void _restaurerDepuisMemoire(InfosJour infos) {
     final InfoCourse? c1 = infos.course1;
     final InfoCourse? c2 = infos.course2;
-    final int n = numeroCourseVigueur(infos);
     for (final LecteurPronostic l in lecteurs) {
       final _EtatLecture e = _etats[l.nomSite]!;
       if (c1 != null && !c1.terminee) {
@@ -224,13 +225,15 @@ class SuiviSites extends ChangeNotifier {
             PointsSites.instance.pronoDu(c2.reference, l.nomSite);
         if (p != null) e.c2 = _meilleur(e.c2, p);
       }
-      if (!e.enCours && _liste(e, n).length >= nombreNumeros) {
+      if (!e.enCours && _liste(e, numeroCourseVigueur(infos)).length >= nombreNumeros) {
         e.etat = EtatSite.accessibleAvecPronostic;
         e.lu = true;
       }
     }
   }
 
+  // Une seule passe par site : chaque site est relu, même s'il était déjà complet.
+  // Les tentatives Google sont limitées par le quota du collecteur.
   Future<void> lancer(InfosJour infos) async {
     if (_enCours) return;
     _enCours = true;
@@ -242,22 +245,13 @@ class SuiviSites extends ChangeNotifier {
       for (final LecteurPronostic l in lecteurs) {
         await _crediterSite(l.nomSite, infos, date);
       }
-      List<LecteurPronostic> aLire = List.of(lecteurs);
-      for (int tour = 1; tour <= 3 && aLire.isNotEmpty && !_arrete; tour++) {
-        final List<LecteurPronostic> manquants = [];
-        for (int k = 0; k < aLire.length && !_arrete; k += lotTaille) {
-          final List<LecteurPronostic> lot =
-              aLire.skip(k).take(lotTaille).toList();
-          _statut =
-              'Tour $tour/3 · ${lot.length} sites en cours · ${complets(n)} sur $total complets';
-          _prevenir();
-          final List<bool> resultats =
-              await Future.wait(lot.map((l) => _lireUn(l, infos, date)));
-          for (int j = 0; j < lot.length; j++) {
-            if (!resultats[j]) manquants.add(lot[j]);
-          }
-        }
-        aLire = manquants;
+      for (int k = 0; k < lecteurs.length && !_arrete; k += lotTaille) {
+        final List<LecteurPronostic> lot =
+            lecteurs.skip(k).take(lotTaille).toList();
+        _statut =
+            'Lecture · ${lot.length} sites en cours · ${complets(n)} sur $total complets';
+        _prevenir();
+        await Future.wait(lot.map((l) => _lireUn(l, infos, date)));
       }
     } finally {
       _enCours = false;
@@ -278,26 +272,16 @@ class SuiviSites extends ChangeNotifier {
     _prevenir();
   }
 
-  bool _dejaComplet(_EtatLecture e, bool lire1, bool lire2) {
-    if (lire1 && e.c1.length < nombreNumeros) return false;
-    if (lire2 && e.c2.length < nombreNumeros) return false;
-    return true;
-  }
-
   Future<bool> _lireUn(
       LecteurPronostic l, InfosJour infos, DateTime date) async {
     final _EtatLecture e = _etats[l.nomSite]!;
     final InfoCourse? c1 = infos.course1;
     final InfoCourse? c2 = infos.course2;
-    final bool lire1 =
-        c1 != null && !c1.terminee && e.c1.length < nombreNumeros;
-    final bool lire2 =
-        c2 != null && !c2.terminee && e.c2.length < nombreNumeros;
+    final bool lire1 = c1 != null && !c1.terminee;
+    final bool lire2 = c2 != null && !c2.terminee;
     if (!lire1 && !lire2) return true;
 
     await _crediterSite(l.nomSite, infos, date);
-
-    if (_dejaComplet(e, lire1, lire2)) return true;
 
     final String adresse = adresseDe(l.nomSite);
     final EtatSite avant = e.etat;
