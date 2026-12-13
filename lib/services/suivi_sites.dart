@@ -90,14 +90,11 @@ class SuiviSites extends ChangeNotifier {
       _etats.values.where((e) => _liste(e, n).length >= nombreNumeros).length;
 
   List<MapEntry<String, _EtatLecture>> _participants(int n) {
-    final List<MapEntry<String, _EtatLecture>> avecNumeros = _etats.entries
-        .where((e) => _liste(e.value, n).length >= nombreNumerosMini)
+    final List<MapEntry<String, _EtatLecture>> repondus = _etats.entries
+        .where((e) =>
+            _liste(e.value, n).length >= nombreNumerosMini &&
+            PointsSites.instance.estRetenu(e.key))
         .toList();
-
-    List<MapEntry<String, _EtatLecture>> repondus = avecNumeros
-        .where((e) => PointsSites.instance.estRetenu(e.key))
-        .toList();
-    if (repondus.isEmpty) repondus = avecNumeros;
 
     final Map<String, int> ordre = {
       for (int i = 0; i < lecteurs.length; i++) lecteurs[i].nomSite: i,
@@ -161,6 +158,8 @@ class SuiviSites extends ChangeNotifier {
         return a.compareTo(b);
       });
   }
+
+  List<int> topSynthese(int n) => classement(n).take(6).toList();
 
   String? syntheseProvisoire(int n) {
     if (_participants(n).isEmpty) return null;
