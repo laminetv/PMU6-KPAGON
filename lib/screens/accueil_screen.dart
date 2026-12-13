@@ -25,6 +25,7 @@ import 'ecran_code.dart';
 import 'historique_screen.dart';
 
 const String _telephone = '+235  05 05 71 72 73';
+const String _version = 'V10';
 const Color _couleurTelephone = Color(0xFF1E88E5);
 const Color _couleurHeureCourse = Color(0xFFE53935);
 
@@ -597,17 +598,29 @@ class _AccueilScreenState extends State<AccueilScreen>
                                   ],
                                 ),
                                 Row(
-                                  children: const [
-                                    SizedBox(width: 8),
-                                    Icon(Icons.phone,
+                                  children: [
+                                    const SizedBox(width: 8),
+                                    const Icon(Icons.phone,
                                         color: _couleurTelephone, size: 16),
-                                    SizedBox(width: 6),
-                                    Text(
+                                    const SizedBox(width: 6),
+                                    const Text(
                                       _telephone,
                                       style: TextStyle(
                                         color: _couleurTelephone,
                                         fontSize: 16,
                                         fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    const Padding(
+                                      padding: EdgeInsets.only(right: 4),
+                                      child: Text(
+                                        _version,
+                                        style: TextStyle(
+                                          color: AppColors.texteSecondaire,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -1262,3 +1275,4 @@ Widget _boutonRond(String texte,
           ),
   );
 }
+  
