@@ -25,7 +25,7 @@ class Planificateur extends ChangeNotifier {
   String message = '';
 
   final Map<String, List<List<int>>> _lignes = {};
-  final Set<String> _dmTraitees = {};
+  final Set<int> _dmTraitees = {};
   String _refSynthese = '';
   List<int> _dernierClassement = const [];
 
