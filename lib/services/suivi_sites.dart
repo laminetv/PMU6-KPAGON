@@ -12,7 +12,7 @@ const int nombreNumerosMini = 4;
 
 const int lotTaille = 4;
 
-const int nombreSitesSynthese = 4;
+const int nombreSitesSynthese = 5;
 
 int numeroCourseVigueur(InfosJour i) {
   final InfoCourse? c1 = i.course1;
