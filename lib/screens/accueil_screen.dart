@@ -25,7 +25,7 @@ import 'ecran_code.dart';
 import 'historique_screen.dart';
 
 const String _telephone = '+235  05 05 71 72 73';
-const String _version = 'V10';
+const String _version = 'V11';
 const Color _couleurTelephone = Color(0xFF1E88E5);
 const Color _couleurHeureCourse = Color(0xFFE53935);
 
