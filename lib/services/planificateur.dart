@@ -25,23 +25,18 @@ class Planificateur extends ChangeNotifier {
   String message = '';
 
   final Map<String, List<List<int>>> _lignes = {};
-  final Set<String> _figees = {};
-  final Set<int> _dmTraitees = {};
+  final Set<String> _dmTraitees = {};
   String _refSynthese = '';
   List<int> _dernierClassement = const [];
 
-  // Ligne « Outsider · Toca » : numéros hors synthèse et hors lignes DM, H1, H2, H3
   List<int> _toca = const [];
-  // Toca est figée dès que H1 est écrite : plus de recalcul, historique possible
   bool _tocaFigee = false;
 
-  // Course dont les ovales restent affichés jusqu'à son archivage
   InfoCourse? _suivie;
   int _tentatives = 0;
   final Set<String> _archivees = {};
   final Set<String> _sansArrivee = {};
 
-  // File des écritures d'historique, traitées une à la suite de l'autre
   Future<bool> _fileHistorique = Future<bool>.value(true);
 
   bool _dmTravail = false;
@@ -77,16 +72,15 @@ class Planificateur extends ChangeNotifier {
   static const String _cleHistorique = 'historique_v1';
   static const int _joursHistorique = 60;
 
-  // H4 retiré : le départ se fait à H3
-  static const Map<String, Duration> _periodes = {
-    'H3': Duration(hours: 3),
-    'H2': Duration(hours: 2),
-    'H1': Duration(hours: 1),
+  // Fenêtres de synthèse : nom → décalage avant le départ, en minutes
+  static const Map<String, int> _fenetresSynthese = {
+    'H3': 180,
+    'H2': 120,
+    'H1': 60,
   };
 
   static const List<int> _minutesDM = [45, 30, 15];
 
-  // Contrôles de l'arrivée, en minutes après le départ
   static const List<int> _decalagesArrivee = [10, 15, 20];
 
   static const Set<String> _sitesTardifs = {'Equidia'};
@@ -171,9 +165,6 @@ class Planificateur extends ChangeNotifier {
             (v as List)
                 .map((g) => List<int>.from(g as List))
                 .toList())));
-      _figees
-        ..clear()
-        ..addAll(List<String>.from(m['figees'] as List));
       _dmTraitees
         ..clear()
         ..addAll(List<int>.from(m['dmTraitees'] as List));
@@ -204,7 +195,6 @@ class Planificateur extends ChangeNotifier {
           'jour': dateDuJour(),
           'ref': _refSynthese,
           'lignes': _lignes,
-          'figees': _figees.toList(),
           'dmTraitees': _dmTraitees.toList(),
           'dernierClassement': _dernierClassement,
           'toca': _toca,
@@ -239,8 +229,6 @@ class Planificateur extends ChangeNotifier {
     return null;
   }
 
-  // Ovales et historique : la course en attente garde sa place en zone 1
-  // jusqu'à son archivage, la suivante s'affiche après.
   void _appliquerLecture(InfosJour lu) {
     final InfoCourse? s = _suivie;
     if (s == null) {
@@ -266,7 +254,6 @@ class Planificateur extends ChangeNotifier {
     );
   }
 
-  // Une arrivée tardive complète l'entrée déjà archivée sans arrivée
   void _completerSansArrivee() {
     final InfosJour? i = infos;
     if (i == null || _sansArrivee.isEmpty) return;
@@ -280,8 +267,6 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
-  // Écritures d'historique à la suite les unes des autres. Renvoie true seulement
-  // si l'écriture a réussi.
   Future<bool> _ecrireHistorique(Map<String, dynamic> e) {
     final Future<bool> suite =
         _fileHistorique.then((_) => _ecrireHistoriqueUne(e));
@@ -297,7 +282,6 @@ class Planificateur extends ChangeNotifier {
 
       final int i = liste.indexWhere((x) => (x as Map)['cle'] == e['cle']);
       if (i >= 0) {
-        // Entrée déjà créée au départ : on complète l'arrivée et les lignes
         if ((e['arrivee'] as List).isNotEmpty) {
           (liste[i] as Map)['arrivee'] = e['arrivee'];
         }
@@ -325,8 +309,6 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
-  // Entrée d'historique d'une course : créée au départ, complétée à l'arrivée.
-  // La ligne Outsider · Toca n'est enregistrée qu'une fois figée (fin de H1).
   Map<String, dynamic> _entree(InfoCourse c, {required bool avecArrivee}) => {
         'cle': _cle(c),
         'jour': _jourIso(),
@@ -342,12 +324,10 @@ class Planificateur extends ChangeNotifier {
         },
       };
 
-  // Crée l'entrée dès que la course devient la course suivie
   void _creerEntree(InfoCourse c) {
     _ecrireHistorique(_entree(c, avecArrivee: false));
   }
 
-  // Crée à la réception de LONACI l'entrée de chaque course transmise, sans pronostics
   void _creerEntreesCaptees(InfosJour lu) {
     for (final InfoCourse? c in [lu.course1, lu.course2]) {
       if (c == null || _archivees.contains(_cle(c))) continue;
@@ -362,15 +342,12 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
-  // Met à jour les lignes de la course suivie (sans toucher à l'arrivée)
   void _majEntree() {
     final InfoCourse? s = _suivie;
     if (s == null) return;
     _ecrireHistorique(_entree(s, avecArrivee: false));
   }
 
-  // Enregistre la course en attente. Les ovales ne sont vidés qu'après
-  // une écriture réussie de l'historique.
   Future<bool> _archiver({required bool avecArrivee}) async {
     final InfoCourse? s = _suivie;
     if (s == null) return false;
@@ -388,7 +365,6 @@ class Planificateur extends ChangeNotifier {
     return true;
   }
 
-  // Prend pour course en attente la première course non archivée, et crée son entrée
   bool _adopter() {
     final InfosJour? i = infos;
     if (i == null || _suivie != null) return false;
@@ -460,35 +436,6 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  bool _fenetreOuverte(InfoCourse c, DateTime maintenant) {
-    final DateTime? d = CalendrierLectures.depart(c, maintenant);
-    if (d == null || !maintenant.isBefore(d)) return false;
-
-    for (final MapEntry<String, Duration> p in _periodes.entries) {
-      if (_figees.contains(p.key)) continue;
-      final DateTime periode = d.subtract(p.value);
-      final DateTime debut =
-          periode.subtract(const Duration(minutes: _avanceRecherche));
-      final DateTime fin =
-          periode.add(const Duration(minutes: _graceRecherche));
-      if (!maintenant.isBefore(debut) && maintenant.isBefore(fin)) {
-        return true;
-      }
-    }
-
-    for (final int m in _minutesDM) {
-      if (_dmTraitees.contains(m)) continue;
-      final DateTime moment = d.subtract(Duration(minutes: m));
-      final DateTime debut =
-          moment.subtract(const Duration(minutes: _avanceDM));
-      final DateTime fin = moment.add(const Duration(minutes: _graceDM));
-      if (!maintenant.isBefore(debut) && maintenant.isBefore(fin)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   InfoCourse? _courseVigueur() {
     final InfosJour? i = infos;
     if (i == null) return null;
@@ -524,7 +471,7 @@ class Planificateur extends ChangeNotifier {
 
     if (_premierCycle) {
       _premierCycle = false;
-      _marquerPeriodesPassees();
+      _verrouillerPeriodesPassees();
     }
 
     await _passageSites(forcer: manuel);
@@ -584,8 +531,7 @@ class Planificateur extends ChangeNotifier {
       complets > 0 ? EtatEtape.terminee : EtatEtape.echec,
       'Sites complets : $complets sur ${suivi.total}',
     );
-    _finPassage();
-    _majToca(numeroCourseVigueur(i));
+    _majToca(n);
     _prevenir();
     _sauver();
   }
@@ -614,7 +560,8 @@ class Planificateur extends ChangeNotifier {
       return false;
     }
   }
-    void _verifierCourse(InfoCourse c) {
+
+  void _verifierCourse(InfoCourse c) {
     if (_refSynthese != c.reference) {
       _reinitialiser();
       _refSynthese = c.reference;
@@ -623,7 +570,6 @@ class Planificateur extends ChangeNotifier {
 
   void _reinitialiser() {
     _lignes.clear();
-    _figees.clear();
     _dmTraitees.clear();
     _dmChangementJusquA = null;
     _dernierClassement = const [];
@@ -632,33 +578,24 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  void _marquerPeriodesPassees() {
-    final InfosJour? i = infos;
-    if (i == null) return;
-    final int n = numeroCourseVigueur(i);
-    final InfoCourse? c = n == 1 ? i.course1 : i.course2;
-    if (c == null || c.terminee) return;
+  // Au démarrage, une fenêtre déjà passée reste vide : on ne recopie rien.
+  void _verrouillerPeriodesPassees() {
+    final InfoCourse? c = _courseVigueur();
+    if (c == null) return;
     _verifierCourse(c);
-
     final DateTime maintenant = DateTime.now();
     final DateTime? d = CalendrierLectures.depart(c, maintenant);
     if (d == null) return;
-
-    for (final MapEntry<String, Duration> p in _periodes.entries) {
-      if (_figees.contains(p.key)) continue;
-      if (!maintenant.isBefore(d.subtract(p.value))) {
-        if (_dernierClassement.isNotEmpty) {
-          _lignes[p.key] = p.key == 'H1'
-              ? _basesH1(_dernierClassement)
-              : _sixChevaux(_dernierClassement);
-        }
-        if (p.key == 'H1') _tocaFigee = true;
-        _figees.add(p.key);
+    for (final MapEntry<String, int> p in _fenetresSynthese.entries) {
+      if (!maintenant.isBefore(d.subtract(Duration(minutes: p.value)))) {
+        _lignes.remove(p.key);
       }
     }
     _sauver();
   }
 
+  // Fenêtre de synthèse H3/H2/H1 : au moment de la fenêtre, on lit les sites
+  // puis on écrit la case avec la synthèse provisoire du moment.
   void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfoCourse? c = _courseVigueur();
@@ -668,95 +605,75 @@ class Planificateur extends ChangeNotifier {
     if (d == null) return;
 
     DateTime? quand;
-    bool passage = false;
-    for (final MapEntry<String, Duration> p in _periodes.entries) {
-      if (_figees.contains(p.key)) continue;
-      final DateTime periode = d.subtract(p.value);
+    String? cle;
+    for (final MapEntry<String, int> p in _fenetresSynthese.entries) {
+      final DateTime periode = d.subtract(Duration(minutes: p.value));
       final DateTime lancement =
           periode.subtract(const Duration(minutes: _avanceRecherche));
-      final DateTime evenement;
-      final bool estPassage;
-      if (lancement.isAfter(maintenant)) {
-        evenement = lancement;
-        estPassage = true;
-      } else if (periode.isAfter(maintenant)) {
-        evenement = periode;
-        estPassage = false;
-      } else if (periode
-          .add(const Duration(minutes: _graceRecherche))
-          .isAfter(maintenant)) {
-        evenement = maintenant;
-        estPassage = true;
-      } else {
-        continue;
-      }
+      final DateTime fin =
+          periode.add(const Duration(minutes: _graceRecherche));
+      if (!maintenant.isBefore(fin)) continue;
+      final DateTime evenement =
+          lancement.isAfter(maintenant) ? lancement : maintenant;
       if (quand == null || evenement.isBefore(quand)) {
         quand = evenement;
-        passage = estPassage;
+        cle = p.key;
       }
     }
-    if (quand == null) return;
+    if (quand == null || cle == null) return;
 
+    final String cleFinale = cle;
     _minuteurPeriode = Timer(quand.difference(maintenant), () {
       if (_arrete) return;
-      if (passage) {
-        if (enCours) {
-          _minuteurPeriode =
-              Timer(const Duration(minutes: 1), _programmerPeriodes);
-          return;
-        }
-        enCours = true;
-        _prevenir();
-        _passageSites().whenComplete(() {
-          enCours = false;
-          _prevenir();
-        });
-      } else {
-        _finPassage();
+      if (enCours) {
+        _minuteurPeriode =
+            Timer(const Duration(minutes: 1), _programmerPeriodes);
+        return;
       }
-      _prevenir();
-      _programmerPeriodes();
+      _passagePeriode(cleFinale);
     });
   }
 
-  void _finPassage() {
-    final InfoCourse? c = _courseVigueur();
-    if (c == null) return;
-    final InfosJour? i = infos;
-    if (i == null) return;
-    final int n = numeroCourseVigueur(i);
-    _verifierCourse(c);
-
-    final DateTime maintenant = DateTime.now();
-    final DateTime? d = CalendrierLectures.depart(c, maintenant);
-    if (d == null) return;
-
-    for (final MapEntry<String, Duration> p in _periodes.entries) {
-      if (_figees.contains(p.key)) continue;
-      if (maintenant.isBefore(d.subtract(p.value))) continue;
-      if (suivi.complets(n) < 1) {
-        _etape(3, EtatEtape.echec, 'Synthèse impossible : aucun site complet');
-        break;
-      }
-      _ecrire(p.key, n, c);
+  Future<void> _passagePeriode(String cle) async {
+    if (_arrete) return;
+    enCours = true;
+    _prevenir();
+    try {
+      await _passageSites();
+      _ecrirePeriode(cle);
+    } finally {
+      enCours = false;
+      _prevenir();
+      _programmerPeriodes();
+      _programmerDM();
+      _programmerTardifs();
+      _sauver();
     }
-    _majToca(n);
-    _sauver();
-    _majEntree();
   }
 
-  void _ecrire(String cle, int n, InfoCourse c) {
+  // Écrit la case de la fenêtre avec la synthèse du moment, sans recopie
+  void _ecrirePeriode(String cle) {
+    final InfoCourse? c = _courseVigueur();
+    final InfosJour? i = infos;
+    if (c == null || i == null) return;
+    final int n = numeroCourseVigueur(i);
+    if (suivi.complets(n) < 1) {
+      _etape(3, EtatEtape.echec, 'Synthèse impossible : aucun site complet');
+      _lignes.remove(cle);
+      return;
+    }
     final List<int> cl = _classement(n);
     if (cl.isEmpty) return;
     _dernierClassement = cl;
     _lignes[cle] = cle == 'H1' ? _basesH1(cl) : _sixChevaux(cl);
-    _figees.add(cle);
     if (cle == 'H1') {
       _majToca(n);
       _tocaFigee = true;
     }
     _etape(3, EtatEtape.terminee,
         'Synthèse sur ${suivi.complets(n)} sites · ${c.reference}');
+    _majEntree();
+    _sauver();
   }
 
   Set<int> _exclus(int n) {
@@ -771,9 +688,6 @@ class Planificateur extends ChangeNotifier {
     return suivi.classement(n).where((k) => !exclus.contains(k)).toList();
   }
 
-  // Ligne « Outsider · Toca » : numéros hors synthèse et hors lignes DM, H1, H2,
-  // H3, classés par nombre de sites qui les citent (2 ou plus d'abord, puis 1),
-  // 6 au maximum. Recalculée à chaque passage tant qu'elle n'est pas figée (fin de H1).
   void _majToca(int n) {
     if (_tocaFigee || suivi.complets(n) < 1) return;
     final Set<int> retenus = _classement(n).take(6).toSet();
@@ -864,7 +778,7 @@ class Planificateur extends ChangeNotifier {
     _dmTravail = true;
     _prevenir();
 
-    _passageSites();
+    await _passageSites();
 
     final DateTime? d = CalendrierLectures.depart(c, DateTime.now());
     if (d != null) {
@@ -960,11 +874,31 @@ class Planificateur extends ChangeNotifier {
     }
     if (_arrete) return;
 
-    _finPassage();
     _majDM(n);
     _majToca(n);
     _prevenir();
     _sauver();
+  }
+
+  bool _fenetreOuverte(InfoCourse c, DateTime maintenant) {
+    final DateTime? d = CalendrierLectures.depart(c, maintenant);
+    if (d == null || !maintenant.isBefore(d)) return false;
+    for (final MapEntry<String, int> p in _fenetresSynthese.entries) {
+      final DateTime periode = d.subtract(Duration(minutes: p.value));
+      final DateTime debut =
+          periode.subtract(const Duration(minutes: _avanceRecherche));
+      final DateTime fin =
+          periode.add(const Duration(minutes: _graceRecherche));
+      if (!maintenant.isBefore(debut) && maintenant.isBefore(fin)) return true;
+    }
+    for (final int m in _minutesDM) {
+      final DateTime moment = d.subtract(Duration(minutes: m));
+      final DateTime debut =
+          moment.subtract(const Duration(minutes: _avanceDM));
+      final DateTime fin = moment.add(const Duration(minutes: _graceDM));
+      if (!maintenant.isBefore(debut) && maintenant.isBefore(fin)) return true;
+    }
+    return false;
   }
 
   DateTime _suivante(bool lonaciOk) {
