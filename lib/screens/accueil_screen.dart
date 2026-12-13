@@ -383,7 +383,146 @@ class _AccueilScreenState extends State<AccueilScreen>
             fontSize: 15,
             fontWeight: FontWeight.bold,
           ),
-            @override
+        ),
+      ),
+    );
+  }
+
+  Widget _texteCourse(int numero) {
+    final InfoCourse? c =
+        numero == 1 ? _plan.infos?.course1 : _plan.infos?.course2;
+
+    if (c == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            '${numero == 1 ? '1re' : '2e'} course : '
+            '${_plan.enCours ? 'lecture en cours…' : 'en attente'}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+                color: AppColors.texte,
+                fontSize: 16,
+                fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _plan.message,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+                color: AppColors.texteSecondaire, fontSize: 13),
+          ),
+        ],
+      );
+    }
+
+    final String pastille = c.reference.replaceFirstMapped(
+      RegExp(r'^(R\d+)(C\d+)$'),
+      (m) => '${m[1]}\n${m[2]}',
+    );
+
+    final bool aDetail = c.distance.isNotEmpty;
+
+    return Row(
+      children: [
+        Container(
+          width: 54,
+          height: 54,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: c.terminee
+                ? const Color(0xFF4A4A4A)
+                : const Color(0xFFEF8A2E),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            pastille.isEmpty ? '—' : pastille,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              height: 1.1,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    c.heure,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: _couleurHeureCourse,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      height: 1.0,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      c.hippodrome,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.texteSecondaire,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        height: 1.0,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                c.nom,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.texte,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  height: 1.0,
+                ),
+              ),
+              if (aDetail)
+                Text(
+                  '${c.discipline} · ${c.distance} · ${c.partants} partants',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.texte,
+                    fontSize: 13,
+                    height: 1.0,
+                  ),
+                ),
+              if (!c.terminee)
+                Text(
+                  _ligneResultat(c),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.texteSecondaire,
+                    fontSize: 11,
+                    height: 1.0,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+    @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
