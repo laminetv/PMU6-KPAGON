@@ -522,7 +522,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-    @override
+      @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -865,8 +865,8 @@ class _AccueilScreenState extends State<AccueilScreen>
             (largeurDispo / 5.6).floorToDouble().clamp(28.0, 52.0);
 
         final double hauteurDispo =
-            contraintes.maxHeight - 2 - 4 * 13 - 2 * 24;
-        final double hauteur = (hauteurDispo / 4)
+            contraintes.maxHeight - 2 - 5 * 13 - 2 * 24;
+        final double hauteur = (hauteurDispo / 5)
             .floorToDouble()
             .clamp(40.0, largeur * 1.6);
 
