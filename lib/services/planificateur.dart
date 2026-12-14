@@ -503,15 +503,16 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  Future<void> _passageSites({bool forcer = false}) async {
+  // Retourne true si une lecture des sites a réellement été faite
+  Future<bool> _passageSites({bool forcer = false}) async {
     final InfosJour? i = infos;
-    if (i == null || (i.course1 == null && i.course2 == null)) return;
+    if (i == null || (i.course1 == null && i.course2 == null)) return false;
 
     if (!forcer) {
       final InfoCourse? c = _courseVigueur();
       if (c == null || !_fenetreOuverte(c, DateTime.now())) {
         _prevenir();
-        return;
+        return false;
       }
     }
 
@@ -523,7 +524,7 @@ class Planificateur extends ChangeNotifier {
     } finally {
       _sitesEnCours = false;
     }
-    if (_arrete) return;
+    if (_arrete) return false;
     final int n = numeroCourseVigueur(i);
     final int complets = suivi.complets(n);
     _etape(
@@ -534,6 +535,7 @@ class Planificateur extends ChangeNotifier {
     _majToca(n);
     _prevenir();
     _sauver();
+    return true;
   }
 
   Future<bool> _lireLonaci() async {
@@ -634,13 +636,18 @@ class Planificateur extends ChangeNotifier {
     });
   }
 
+  // La case n'est écrite que si la lecture des sites a eu lieu à cet instant.
   Future<void> _passagePeriode(String cle) async {
     if (_arrete) return;
     enCours = true;
     _prevenir();
     try {
-      await _passageSites();
-      _ecrirePeriode(cle);
+      final bool lu = await _passageSites(forcer: true);
+      if (lu) {
+        _ecrirePeriode(cle);
+      } else {
+        _etape(3, EtatEtape.echec, 'Lecture des sites impossible à $cle');
+      }
     } finally {
       enCours = false;
       _prevenir();
@@ -651,7 +658,6 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
-  // Écrit la case de la fenêtre avec la synthèse du moment, sans recopie
   void _ecrirePeriode(String cle) {
     final InfoCourse? c = _courseVigueur();
     final InfosJour? i = infos;
