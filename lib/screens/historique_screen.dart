@@ -108,6 +108,69 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     );
   }
 
+  void _ouvrirZoom(Map<String, dynamic> c) {
+    final Map<String, dynamic> lignes =
+        Map<String, dynamic>.from((c['lignes'] as Map?) ?? {});
+    final List<dynamic> arr = (c['arrivee'] as List<dynamic>?) ?? const [];
+    final String arrivee = arr.isEmpty ? '—' : arr.join('-');
+    final String reference = c['reference']?.toString() ?? '';
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          backgroundColor: AppColors.fond,
+          appBar: AppBar(
+            backgroundColor: AppColors.fond,
+            foregroundColor: AppColors.texte,
+            elevation: 0,
+            title: Text(
+                '${_dateCourte(c['jour']?.toString() ?? '')} · ${_numeroCourse(reference)} · ${c['heure'] ?? ''}'),
+          ),
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: ListView(
+              children: [
+                Text('Arrivée : $arrivee',
+                    style: const TextStyle(
+                        color: AppColors.texte,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold)),
+                const SizedBox(height: 16),
+                _ligneZoom('DM', _lots(lignes, 'DM')),
+                _ligneZoom('45 mn', _lots(lignes, '45')),
+                _ligneZoom('H1', _lots(lignes, 'H1')),
+                _ligneZoom('H2', _lots(lignes, 'H2')),
+                _ligneZoom('Outsider · Toca', _lots(lignes, 'TOCA')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _ligneZoom(String titre, String valeurs) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(titre,
+              style: const TextStyle(
+                  color: AppColors.texteSecondaire,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4),
+          Text(valeurs,
+              style: const TextStyle(
+                  color: AppColors.texte,
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold)),
+        ],
+      ),
+    );
+  }
+
   Widget _cellule(Map<String, dynamic>? c) {
     if (c == null) return const SizedBox.shrink();
     final List<dynamic> arr = (c['arrivee'] as List<dynamic>?) ?? const [];
@@ -117,23 +180,26 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     final String jour = c['jour']?.toString() ?? '';
     final String reference = c['reference']?.toString() ?? '';
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _texteAjuste(
-            '${_dateCourte(jour)} · ${_numeroCourse(reference)} · ${c['heure'] ?? ''}',
-            taille: 11,
-            gras: true,
-          ),
-          _texteAjuste('Arr. $arrivee', taille: 10, gras: true),
-          _texteAjuste('DM ${_lots(lignes, 'DM')}', taille: 10),
-          _texteAjuste('H1 ${_lots(lignes, 'H1')}', taille: 10),
-          _texteAjuste('H2 ${_lots(lignes, 'H2')}', taille: 10),
-          _texteAjuste('H3 ${_lots(lignes, 'H3')}', taille: 10),
-          _texteAjuste('O·T ${_lots(lignes, 'TOCA')}', taille: 10),
-        ],
+    return InkWell(
+      onTap: () => _ouvrirZoom(c),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _texteAjuste(
+              '${_dateCourte(jour)} · ${_numeroCourse(reference)} · ${c['heure'] ?? ''}',
+              taille: 11,
+              gras: true,
+            ),
+            _texteAjuste('Arr. $arrivee', taille: 10, gras: true),
+            _texteAjuste('DM ${_lots(lignes, 'DM')}', taille: 10),
+            _texteAjuste('45 ${_lots(lignes, '45')}', taille: 10),
+            _texteAjuste('H1 ${_lots(lignes, 'H1')}', taille: 10),
+            _texteAjuste('H2 ${_lots(lignes, 'H2')}', taille: 10),
+            _texteAjuste('O·T ${_lots(lignes, 'TOCA')}', taille: 10),
+          ],
+        ),
       ),
     );
   }
