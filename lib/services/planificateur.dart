@@ -25,7 +25,7 @@ class Planificateur extends ChangeNotifier {
   String message = '';
 
   final Map<String, List<List<int>>> _lignes = {};
-  final Set<int> _dmTraitees = {};
+  final Set<String> _dmTraitees = {};
   String _refSynthese = '';
   List<int> _dernierClassement = const [];
 
@@ -66,17 +66,17 @@ class Planificateur extends ChangeNotifier {
   bool _arrete = false;
   String _jour = '';
   bool _charge = false;
-  bool _premierCycle = true;
 
   static const String _cleStockage = 'planificateur_v1';
   static const String _cleHistorique = 'historique_v1';
   static const int _joursHistorique = 60;
 
-  // Fenêtres de synthèse : nom → décalage avant le départ, en minutes
+  // Cases de synthèse : nom → décalage avant le départ, en minutes.
+  // Chaque case se remplit uniquement après un rafraîchissement réel des sites.
   static const Map<String, int> _fenetresSynthese = {
-    'H3': 180,
-    'H2': 120,
+    '45': 45,
     'H1': 60,
+    'H2': 120,
   };
 
   static const List<int> _minutesDM = [45, 30, 15];
@@ -167,7 +167,7 @@ class Planificateur extends ChangeNotifier {
                 .toList())));
       _dmTraitees
         ..clear()
-        ..addAll(List<int>.from(m['dmTraitees'] as List));
+        ..addAll(List<int>.from(m['dmTraitees'] as List).map((e) => '$e'));
       _dernierClassement =
           List<int>.from(m['dernierClassement'] as List? ?? const []);
       _toca = List<int>.from(m['toca'] as List? ?? const []);
@@ -316,7 +316,7 @@ class Planificateur extends ChangeNotifier {
         'reference': c.reference,
         'arrivee': avecArrivee ? c.arrivee : <int>[],
         'lignes': {
-          for (final String k in ['DM', 'H1', 'H2', 'H3'])
+          for (final String k in ['DM', '45', 'H1', 'H2'])
             k: _lignes[k] ?? const <List<int>>[],
           'TOCA': _tocaFigee && _toca.isNotEmpty
               ? [_toca]
@@ -469,11 +469,6 @@ class Planificateur extends ChangeNotifier {
       }
     }
 
-    if (_premierCycle) {
-      _premierCycle = false;
-      _verrouillerPeriodesPassees();
-    }
-
     await _passageSites(forcer: manuel);
 
     if (avecLonaci) {
@@ -563,11 +558,12 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
+  // Ne réinitialise que si la course change réellement (pas au redémarrage)
   void _verifierCourse(InfoCourse c) {
-    if (_refSynthese != c.reference) {
+    if (_refSynthese.isNotEmpty && _refSynthese != c.reference) {
       _reinitialiser();
-      _refSynthese = c.reference;
     }
+    _refSynthese = c.reference;
   }
 
   void _reinitialiser() {
@@ -580,24 +576,8 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  // Au démarrage, une fenêtre déjà passée reste vide : on ne recopie rien.
-  void _verrouillerPeriodesPassees() {
-    final InfoCourse? c = _courseVigueur();
-    if (c == null) return;
-    _verifierCourse(c);
-    final DateTime maintenant = DateTime.now();
-    final DateTime? d = CalendrierLectures.depart(c, maintenant);
-    if (d == null) return;
-    for (final MapEntry<String, int> p in _fenetresSynthese.entries) {
-      if (!maintenant.isBefore(d.subtract(Duration(minutes: p.value)))) {
-        _lignes.remove(p.key);
-      }
-    }
-    _sauver();
-  }
-
-  // Fenêtre de synthèse H3/H2/H1 : au moment de la fenêtre, on lit les sites
-  // puis on écrit la case avec la synthèse provisoire du moment.
+  // Une case se remplit après un rafraîchissement réel des sites, à son moment.
+  // Elle reste mémorisée ; elle n'est réécrite qu'au passage suivant de sa fenêtre.
   void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfoCourse? c = _courseVigueur();
@@ -636,7 +616,7 @@ class Planificateur extends ChangeNotifier {
     });
   }
 
-  // La case n'est écrite que si la lecture des sites a eu lieu à cet instant.
+  // La case n'est écrite que si le rafraîchissement des sites a réellement eu lieu.
   Future<void> _passagePeriode(String cle) async {
     if (_arrete) return;
     enCours = true;
@@ -646,7 +626,7 @@ class Planificateur extends ChangeNotifier {
       if (lu) {
         _ecrirePeriode(cle);
       } else {
-        _etape(3, EtatEtape.echec, 'Lecture des sites impossible à $cle');
+        _etape(3, EtatEtape.echec, 'Rafraîchissement impossible pour $cle');
       }
     } finally {
       enCours = false;
@@ -665,7 +645,6 @@ class Planificateur extends ChangeNotifier {
     final int n = numeroCourseVigueur(i);
     if (suivi.complets(n) < 1) {
       _etape(3, EtatEtape.echec, 'Synthèse impossible : aucun site complet');
-      _lignes.remove(cle);
       return;
     }
     final List<int> cl = _classement(n);
@@ -697,7 +676,7 @@ class Planificateur extends ChangeNotifier {
   void _majToca(int n) {
     if (_tocaFigee || suivi.complets(n) < 1) return;
     final Set<int> retenus = _classement(n).take(6).toSet();
-    for (final String k in ['DM', 'H1', 'H2', 'H3']) {
+    for (final String k in ['DM', '45', 'H1', 'H2']) {
       for (final List<int> g in _lignes[k] ?? const <List<int>>[]) {
         retenus.addAll(g);
       }
@@ -745,14 +724,14 @@ class Planificateur extends ChangeNotifier {
     if (d == null) return;
 
     final List<int> aVenir = _minutesDM
-        .where((m) => !_dmTraitees.contains(m))
+        .where((m) => !_dmTraitees.contains('$m'))
         .where((m) => d.subtract(Duration(minutes: m)).isAfter(maintenant))
         .toList()
       ..sort((a, b) => b.compareTo(a));
     for (final int m in _minutesDM) {
-      if (!_dmTraitees.contains(m) &&
+      if (!_dmTraitees.contains('$m') &&
           !d.subtract(Duration(minutes: m)).isAfter(maintenant)) {
-        _dmTraitees.add(m);
+        _dmTraitees.add('$m');
       }
     }
     if (aVenir.isEmpty) return;
@@ -796,7 +775,7 @@ class Planificateur extends ChangeNotifier {
     }
 
     if (!_arrete) {
-      _dmTraitees.add(m);
+      _dmTraitees.add('$m');
       _majDM(n);
     }
 
@@ -819,6 +798,7 @@ class Planificateur extends ChangeNotifier {
       _minuteurChangementDM?.cancel();
       _minuteurChangementDM = Timer(const Duration(seconds: 10), _prevenir);
     }
+    _sauver();
   }
 
   bool _identique(List<List<int>>? a, List<List<int>> b) {
