@@ -60,9 +60,11 @@ class ExtracteurIntelligent {
     return const [];
   }
 
+  // Suite croissante qui commence par 1, 2, 3, 4 (ou 1 à 6) : liste de rangs ou de
+  // navigation, jamais un pronostic. Vérifie les 4 premiers numéros.
   static bool _suiteFausse(List<int> nums) {
-    if (nums.length < 6) return false;
-    for (int i = 0; i < 6; i++) {
+    if (nums.length < 4) return false;
+    for (int i = 0; i < 4; i++) {
       if (nums[i] != i + 1) return false;
     }
     return true;
