@@ -49,16 +49,16 @@ List<LecteurPronostic> _tousLesLecteurs() {
 }
 
 const Map<String, List<int>> _fenetres = {
-  'H3': [180, 120],
-  'H2': [120, 60],
+  '45': [45, 30],
   'H1': [60, 45],
+  'H2': [120, 60],
   'DM': [45, 0],
 };
 
 const Map<String, int> _duree = {
-  'H3': 60,
-  'H2': 60,
+  '45': 45,
   'H1': 60,
+  'H2': 60,
   'DM': 45,
 };
 
@@ -139,7 +139,7 @@ class _AccueilScreenState extends State<AccueilScreen>
     ServicePremierPlan.demanderPermissions();
     PackageInfo.fromPlatform().then((p) {
       if (!mounted) return;
-      setState(() => _version = 'V${p.version} (${p.buildNumber})');
+      setState(() => _version = 'V${p.version}');
     });
     _sites = List.of(sitesParDefaut);
     _rotation = AnimationController(
@@ -865,15 +865,13 @@ class _AccueilScreenState extends State<AccueilScreen>
             (largeurDispo / 5.6).floorToDouble().clamp(28.0, 52.0);
 
         final double hauteurDispo =
-            contraintes.maxHeight - 2 - 5 * 13 - 2 * 24;
-        final double hauteur = (hauteurDispo / 5)
+            contraintes.maxHeight - 2 - 4 * 13 - 2 * 24;
+        final double hauteur = (hauteurDispo / 4)
             .floorToDouble()
             .clamp(40.0, largeur * 1.6);
 
         final List<int> toca =
             _plan.ligne('TOCA').isEmpty ? const [] : _plan.ligne('TOCA').first;
-
-        final List<int> synthese = _suivi.topSynthese(_plan.numeroVigueur);
 
         final _Compte? cDM = _compte('DM', depart, maintenant);
 
@@ -892,17 +890,20 @@ class _AccueilScreenState extends State<AccueilScreen>
                     base: true,
                     bouton: null,
                     compte: cDM,
-                    contenu: cDM == null
-                        ? const []
-                        : [
-                            _tranche(synthese, 0, 1),
-                            _tranche(synthese, 1, 3),
-                            _tranche(synthese, 3, 6),
-                          ],
+                    contenu: _plan.ligne('DM'),
                     largeur: largeur,
                     hauteur: hauteur,
                     trait: true,
                     etatDM: _plan.etatDM),
+                _ligne(
+                    groupes: const [3, 3],
+                    base: false,
+                    bouton: '45\nmn',
+                    compte: _compte('45', depart, maintenant),
+                    contenu: _plan.ligne('45'),
+                    largeur: largeur,
+                    hauteur: hauteur,
+                    trait: true),
                 _ligne(
                     groupes: const [1, 2, 3],
                     base: true,
@@ -920,15 +921,6 @@ class _AccueilScreenState extends State<AccueilScreen>
                     contenu: _plan.ligne('H2'),
                     largeur: largeur,
                     hauteur: hauteur,
-                    trait: true),
-                _ligne(
-                    groupes: const [3, 3],
-                    base: false,
-                    bouton: 'H3',
-                    compte: _compte('H3', depart, maintenant),
-                    contenu: _plan.ligne('H3'),
-                    largeur: largeur,
-                    hauteur: hauteur,
                     trait: false),
                 _ligneToca(nums: toca, largeur: largeur, hauteur: hauteur),
               ],
@@ -938,11 +930,6 @@ class _AccueilScreenState extends State<AccueilScreen>
       },
     );
   }
-}
-
-List<int> _tranche(List<int> liste, int debut, int fin) {
-  if (liste.length <= debut) return const [];
-  return liste.sublist(debut, liste.length < fin ? liste.length : fin);
 }
 
 Color _couleurEtape(EtatEtape e) {
@@ -1252,10 +1239,12 @@ Widget _boutonRond(String texte,
     child: compte == null
         ? Text(
             texte,
+            textAlign: TextAlign.center,
             style: const TextStyle(
                 color: AppColors.texte,
                 fontWeight: FontWeight.bold,
-                fontSize: 16),
+                fontSize: 13,
+                height: 1.0),
           )
         : Column(
             mainAxisSize: MainAxisSize.min,
