@@ -522,7 +522,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-      @override
+    @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -608,26 +608,32 @@ class _AccueilScreenState extends State<AccueilScreen>
                                     const Icon(Icons.phone,
                                         color: _couleurTelephone, size: 16),
                                     const SizedBox(width: 6),
-                                    const Text(
-                                      _telephone,
-                                      style: TextStyle(
-                                        color: _couleurTelephone,
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const Spacer(),
-                                    Padding(
-                                      padding: const EdgeInsets.only(right: 4),
-                                      child: Text(
-                                        _version,
-                                        style: const TextStyle(
-                                          color: AppColors.texteSecondaire,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
+                                    Expanded(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: const Text(
+                                          _telephone,
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            color: _couleurTelephone,
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.bold,
+                                          ),
                                         ),
                                       ),
                                     ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      _version,
+                                      maxLines: 1,
+                                      style: const TextStyle(
+                                        color: AppColors.texteSecondaire,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
                                   ],
                                 ),
                               ],
