@@ -478,7 +478,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: AppColors.texteSecondaire,
+                        color: AppColors.texte,
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
                         height: 1.0,
@@ -515,7 +515,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: AppColors.texteSecondaire,
+                    color: AppColors.texte,
                     fontSize: 11,
                     height: 1.0,
                   ),
@@ -1085,12 +1085,12 @@ Widget _ligne({
                             children: [
                               Text('DERNIÈRE',
                                   style: TextStyle(
-                                      color: couleur,
+                                      color: AppColors.texte,
                                       fontSize: 9,
                                       fontWeight: FontWeight.bold)),
                               Text('MINUTE',
                                   style: TextStyle(
-                                      color: couleur,
+                                      color: AppColors.texte,
                                       fontSize: 9,
                                       fontWeight: FontWeight.bold)),
                             ],
@@ -1102,14 +1102,17 @@ Widget _ligne({
         if (legende != null)
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              legende,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.texte,
-                fontSize: 9,
-                fontWeight: FontWeight.bold,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                legende,
+                maxLines: 1,
+                style: const TextStyle(
+                  color: AppColors.texte,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),
@@ -1154,7 +1157,7 @@ Widget _ligneToca({
               'OUTSIDER\n· TOCA',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.texteSecondaire,
+                color: AppColors.texte,
                 fontSize: 9,
                 fontWeight: FontWeight.bold,
               ),
