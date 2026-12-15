@@ -933,8 +933,6 @@ class _AccueilScreenState extends State<AccueilScreen>
                     groupes: const [1, 2, 3],
                     base: true,
                     marqueBase: false,
-                    separateurs: false,
-                    legende: 'H2 = deux heures · H1 = une heure · avant la course',
                     bouton: 'H1',
                     compte: _compte('H1', depart, maintenant),
                     contenu: _plan.ligne('H1'),
@@ -1001,8 +999,6 @@ Widget _ligne({
   required bool trait,
   EtatDM etatDM = EtatDM.repos,
   bool marqueBase = true,
-  bool separateurs = true,
-  String? legende,
 }) {
   final Color couleur = _couleurDM(etatDM);
 
@@ -1014,105 +1010,84 @@ Widget _ligne({
               bottom: BorderSide(color: AppColors.bordure, width: 0.5))
           : null,
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+    child: Row(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (int i = 0; i < groupes.length; i++) ...[
-                      if (i > 0)
-                        base && separateurs
-                            ? Container(
-                                width: 1,
-                                height: hauteur + 24,
-                                margin:
-                                    const EdgeInsets.symmetric(horizontal: 3),
-                                color: AppColors.bordure,
-                              )
-                            : const SizedBox(width: 8),
-                      _groupe(groupes[i],
-                          base: base,
-                          marqueBase: marqueBase,
-                          largeur: largeur,
-                          hauteur: hauteur,
-                          nums: i < contenu.length ? contenu[i] : const []),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            const Icon(Icons.arrow_forward, size: 14, color: AppColors.texte),
-            const SizedBox(width: 4),
-            SizedBox(
-              width: 56,
-              child: Center(
-                child: bouton != null
-                    ? _boutonRond(bouton, compte: compte, largeur: largeur)
-                    : compte != null
-                        ? Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text('DÉPART',
-                                  style: TextStyle(
-                                      color: couleur,
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold)),
-                              Text('${compte.minutes}',
-                                  style: const TextStyle(
-                                      color: AppColors.texte,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                      height: 1.0)),
-                              Text(compte.secondesTexte,
-                                  style: const TextStyle(
-                                      color: AppColors.texteSecondaire,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      height: 1.0)),
-                            ],
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (int i = 0; i < groupes.length; i++) ...[
+                  if (i > 0)
+                    base
+                        ? Container(
+                            width: 1,
+                            height: hauteur + 24,
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            color: AppColors.bordure,
                           )
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text('DERNIÈRE',
-                                  style: TextStyle(
-                                      color: couleur,
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold)),
-                              Text('MINUTE',
-                                  style: TextStyle(
-                                      color: couleur,
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold)),
-                            ],
-                          ),
-              ),
-            ),
-          ],
-        ),
-        if (legende != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              legende,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.texteSecondaire,
-                fontSize: 9,
-                fontWeight: FontWeight.bold,
-              ),
+                        : const SizedBox(width: 8),
+                  _groupe(groupes[i],
+                      base: base,
+                      marqueBase: marqueBase,
+                      largeur: largeur,
+                      hauteur: hauteur,
+                      nums: i < contenu.length ? contenu[i] : const []),
+                ],
+              ],
             ),
           ),
+        ),
+        const Icon(Icons.arrow_forward, size: 14, color: AppColors.texte),
+        const SizedBox(width: 4),
+        SizedBox(
+          width: 56,
+          child: Center(
+            child: bouton != null
+                ? _boutonRond(bouton, compte: compte, largeur: largeur)
+                : compte != null
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('DÉPART',
+                              style: TextStyle(
+                                  color: couleur,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold)),
+                          Text('${compte.minutes}',
+                              style: const TextStyle(
+                                  color: AppColors.texte,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.0)),
+                          Text(compte.secondesTexte,
+                              style: const TextStyle(
+                                  color: AppColors.texteSecondaire,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.0)),
+                        ],
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('DERNIÈRE',
+                              style: TextStyle(
+                                  color: couleur,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold)),
+                          Text('MINUTE',
+                              style: TextStyle(
+                                  color: couleur,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+          ),
+        ),
       ],
     ),
   );
