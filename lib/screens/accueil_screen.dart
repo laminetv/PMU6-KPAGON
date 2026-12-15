@@ -526,6 +526,52 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
+
+  Widget _grilleCotesZone4() {
+    const TextStyle styleIdentique = TextStyle(
+      color: AppColors.texte,
+      fontSize: 12,
+      fontWeight: FontWeight.bold,
+      height: 1.1,
+    );
+
+    Widget rangee(int debut) {
+      return Row(
+        children: [
+          for (int i = 0; i < 10; i++) ...[
+            if (i > 0) const SizedBox(width: 3),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.carte,
+                  border: Border.all(color: AppColors.bordure, width: 0.7),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('${debut + i}', maxLines: 1, style: styleIdentique),
+                    const SizedBox(height: 2),
+                    const Text('', maxLines: 1, style: styleIdentique),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        rangee(1),
+        const SizedBox(height: 3),
+        rangee(11),
+      ],
+    );
+  }
     @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -564,149 +610,6 @@ class _AccueilScreenState extends State<AccueilScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _zone(
-                            hauteur: 64,
-                            enfant: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Row(
-                                  children: [
-                                    GestureDetector(
-                                      onLongPress: _ouvrirHistorique,
-                                      child: const Padding(
-                                        padding: EdgeInsets.all(4),
-                                        child: Icon(Icons.menu_book_outlined,
-                                            color: AppColors.texte, size: 18),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Expanded(
-                                      child: Text(
-                                        dateDuJour(),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: AppColors.texte,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                    IconButton(
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(
-                                          minWidth: 24, minHeight: 24),
-                                      icon: const Icon(Icons.lock_outline,
-                                          color: AppColors.texte, size: 18),
-                                      onPressed: _changerCode,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    _reperesEtapes(),
-                                  ],
-                                ),
-                                Row(
-                                  children: [
-                                    const SizedBox(width: 6),
-                                    const Icon(Icons.phone,
-                                        color: _couleurTelephone, size: 14),
-                                    const SizedBox(width: 4),
-                                    Expanded(
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerLeft,
-                                        child: const Text(
-                                          _telephone,
-                                          maxLines: 1,
-                                          style: TextStyle(
-                                            color: _couleurTelephone,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      '$_version $_build',
-                                      maxLines: 1,
-                                      style: const TextStyle(
-                                        color: AppColors.texteSecondaire,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          _zone(
-                            hauteur: 92,
-                            padding: const EdgeInsets.all(8),
-                            enfant: Stack(
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 30),
-                                  child: _texteCourse(1),
-                                ),
-                                _arrivee(1),
-                                Positioned(
-                                  top: 0,
-                                  right: 0,
-                                  child: GestureDetector(
-                                    onTap: _fermerFenetre,
-                                    onLongPress: _ouvrirFenetre,
-                                    child: Icon(
-                                      _fenetreOuverte
-                                          ? Icons.keyboard_arrow_up
-                                          : Icons.keyboard_arrow_down,
-                                      color: AppColors.texte,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          _zone(
-                            hauteur: 92,
-                            padding: const EdgeInsets.all(8),
-                            enfant: Stack(
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 30),
-                                  child: _texteCourse(2),
-                                ),
-                                _arrivee(2),
-                                Positioned(
-                                  top: 0,
-                                  right: 0,
-                                  child: GestureDetector(
-                                    onLongPress: _rafraichir,
-                                    child: AnimatedBuilder(
-                                      animation: _rotation,
-                                      builder: (context, child) {
-                                        return Transform.rotate(
-                                          angle:
-                                              _rotation.value * 2 * 3.14159265,
-                                          child: child,
-                                        );
-                                      },
-                                      child: Icon(
-                                        Icons.refresh,
-                                        color: _couleurActualisation(
-                                            _plan.etape(2)),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
                           _zone(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 4, vertical: 6),
@@ -800,6 +703,77 @@ class _AccueilScreenState extends State<AccueilScreen>
                                 ),
                               ],
                             ),
+                          ),
+
+                          _zone(
+                            hauteur: 92,
+                            padding: const EdgeInsets.all(8),
+                            enfant: Stack(
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 30),
+                                  child: _texteCourse(1),
+                                ),
+                                _arrivee(1),
+                                Positioned(
+                                  top: 0,
+                                  right: 0,
+                                  child: GestureDetector(
+                                    onTap: _fermerFenetre,
+                                    onLongPress: _ouvrirFenetre,
+                                    child: Icon(
+                                      _fenetreOuverte
+                                          ? Icons.keyboard_arrow_up
+                                          : Icons.keyboard_arrow_down,
+                                      color: AppColors.texte,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          _zone(
+                            hauteur: 92,
+                            padding: const EdgeInsets.all(8),
+                            enfant: Stack(
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 30),
+                                  child: _texteCourse(2),
+                                ),
+                                _arrivee(2),
+                                Positioned(
+                                  top: 0,
+                                  right: 0,
+                                  child: GestureDetector(
+                                    onLongPress: _rafraichir,
+                                    child: AnimatedBuilder(
+                                      animation: _rotation,
+                                      builder: (context, child) {
+                                        return Transform.rotate(
+                                          angle:
+                                              _rotation.value * 2 * 3.14159265,
+                                          child: child,
+                                        );
+                                      },
+                                      child: Icon(
+                                        Icons.refresh,
+                                        color: _couleurActualisation(
+                                            _plan.etape(2)),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          _zone(
+                            hauteur: 78,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 6),
+                            enfant: _grilleCotesZone4(),
                           ),
 
                           Expanded(
@@ -1384,4 +1358,3 @@ Widget _boutonRond(String texte,
           ),
   );
 }
-
