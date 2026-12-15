@@ -478,7 +478,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: AppColors.texteSecondaire,
+                        color: AppColors.texte,
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
                         height: 1.0,
@@ -515,7 +515,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: AppColors.texteSecondaire,
+                    color: AppColors.texte,
                     fontSize: 11,
                     height: 1.0,
                   ),
@@ -1107,7 +1107,7 @@ Widget _ligne({
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                color: AppColors.texteSecondaire,
+                color: AppColors.texte,
                 fontSize: 9,
                 fontWeight: FontWeight.bold,
               ),
