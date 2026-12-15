@@ -157,6 +157,7 @@ class Planificateur extends ChangeNotifier {
       if (brut == null) return;
       final Map<String, dynamic> m = jsonDecode(brut) as Map<String, dynamic>;
       if (m['jour'] != dateDuJour()) return;
+      _jour = dateDuJour();
       _refSynthese = m['ref'] as String? ?? '';
       _lignes
         ..clear()
@@ -167,7 +168,7 @@ class Planificateur extends ChangeNotifier {
                 .toList())));
       _dmTraitees
         ..clear()
-        ..addAll(List<int>.from(m['dmTraitees'] as List).map((e) => '$e'));
+        ..addAll(List<String>.from(m['dmTraitees'] as List? ?? const []));
       _dernierClassement =
           List<int>.from(m['dernierClassement'] as List? ?? const []);
       _toca = List<int>.from(m['toca'] as List? ?? const []);
@@ -182,7 +183,6 @@ class Planificateur extends ChangeNotifier {
       _sansArrivee
         ..clear()
         ..addAll(List<String>.from(m['sansArrivee'] as List? ?? const []));
-      _jour = dateDuJour();
     } catch (_) {}
   }
 
@@ -811,8 +811,7 @@ class Planificateur extends ChangeNotifier {
     }
     return true;
   }
-
-  void _programmerTardifs() {
+    void _programmerTardifs() {
     if (_arrete) return;
     if (_minuteurTardif?.isActive ?? false) return;
     final InfoCourse? c = _courseVigueur();
