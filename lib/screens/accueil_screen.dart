@@ -125,6 +125,7 @@ class _AccueilScreenState extends State<AccueilScreen>
   bool _fenetreOuverte = false;
   bool _actualisationEnCours = false;
   String _version = '';
+  String _build = '';
   late List<Site> _sites;
   late final AnimationController _rotation;
   late final Planificateur _plan;
@@ -139,7 +140,10 @@ class _AccueilScreenState extends State<AccueilScreen>
     ServicePremierPlan.demanderPermissions();
     PackageInfo.fromPlatform().then((p) {
       if (!mounted) return;
-      setState(() => _version = 'V${p.version}');
+      setState(() {
+        _version = 'V${p.version}';
+        _build = '(${p.buildNumber})';
+      });
     });
     _sites = List.of(sitesParDefaut);
     _rotation = AnimationController(
@@ -624,14 +628,29 @@ class _AccueilScreenState extends State<AccueilScreen>
                                       ),
                                     ),
                                     const SizedBox(width: 8),
-                                    Text(
-                                      _version,
-                                      maxLines: 1,
-                                      style: const TextStyle(
-                                        color: AppColors.texteSecondaire,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                      ),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          _version,
+                                          maxLines: 1,
+                                          style: const TextStyle(
+                                            color: AppColors.texteSecondaire,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        Text(
+                                          _build,
+                                          maxLines: 1,
+                                          style: const TextStyle(
+                                            color: AppColors.texteSecondaire,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                     const SizedBox(width: 4),
                                   ],
@@ -913,6 +932,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                 _ligne(
                     groupes: const [1, 2, 3],
                     base: true,
+                    marqueBase: false,
                     bouton: 'H1',
                     compte: _compte('H1', depart, maintenant),
                     contenu: _plan.ligne('H1'),
@@ -978,6 +998,7 @@ Widget _ligne({
   required double hauteur,
   required bool trait,
   EtatDM etatDM = EtatDM.repos,
+  bool marqueBase = true,
 }) {
   final Color couleur = _couleurDM(etatDM);
 
@@ -1011,6 +1032,7 @@ Widget _ligne({
                         : const SizedBox(width: 8),
                   _groupe(groupes[i],
                       base: base,
+                      marqueBase: marqueBase,
                       largeur: largeur,
                       hauteur: hauteur,
                       nums: i < contenu.length ? contenu[i] : const []),
@@ -1166,6 +1188,7 @@ Widget _groupeToca(
 Widget _groupe(
   int n, {
   required bool base,
+  bool marqueBase = true,
   required double largeur,
   required double hauteur,
   required List<int> nums,
@@ -1210,7 +1233,7 @@ Widget _groupe(
           ],
         ),
       ),
-      if (base) ...[
+      if (base && marqueBase) ...[
         const SizedBox(height: 4),
         Container(width: largeurGroupe, height: 2, color: AppColors.rouge),
         SizedBox(
