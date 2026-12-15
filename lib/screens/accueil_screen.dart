@@ -335,12 +335,12 @@ class _AccueilScreenState extends State<AccueilScreen>
         children: [
           Row(
             mainAxisSize: MainAxisSize.min,
-            children: [_repere(1), const SizedBox(width: 4), _repere(2)],
+            children: [_repere(1), const SizedBox(width: 3), _repere(2)],
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 1),
           Row(
             mainAxisSize: MainAxisSize.min,
-            children: [_repere(3), const SizedBox(width: 4), _repere(4)],
+            children: [_repere(3), const SizedBox(width: 3), _repere(4)],
           ),
         ],
       ),
@@ -349,8 +349,8 @@ class _AccueilScreenState extends State<AccueilScreen>
 
   Widget _repere(int n) {
     return Container(
-      width: 14,
-      height: 14,
+      width: 12,
+      height: 12,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -360,7 +360,7 @@ class _AccueilScreenState extends State<AccueilScreen>
         '$n',
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 9,
+          fontSize: 8,
           fontWeight: FontWeight.bold,
           height: 1.0,
         ),
@@ -530,49 +530,53 @@ class _AccueilScreenState extends State<AccueilScreen>
   Widget _grilleCotesZone4() {
     const TextStyle styleIdentique = TextStyle(
       color: AppColors.texte,
-      fontSize: 12,
+      fontSize: 13,
       fontWeight: FontWeight.bold,
-      height: 1.1,
+      height: 1.15,
     );
 
     Widget rangee(int debut) {
-      return Row(
-        children: [
-          for (int i = 0; i < 10; i++) ...[
-            if (i > 0) const SizedBox(width: 3),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.carte,
-                  border: Border.all(color: AppColors.bordure, width: 0.7),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('${debut + i}', maxLines: 1, style: styleIdentique),
-                    const SizedBox(height: 2),
-                    const Text('', maxLines: 1, style: styleIdentique),
-                  ],
+      return Expanded(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (int i = 0; i < 10; i++) ...[
+              if (i > 0) const SizedBox(width: 3),
+              Expanded(
+                child: Container(
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.carte,
+                    border: Border.all(color: AppColors.bordure, width: 0.7),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('${debut + i}', maxLines: 1, style: styleIdentique),
+                      const SizedBox(height: 2),
+                      const Text('', maxLines: 1, style: styleIdentique),
+                    ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       );
     }
 
     return Column(
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         rangee(1),
-        const SizedBox(height: 3),
+        const SizedBox(height: 4),
         rangee(11),
       ],
     );
   }
-    @override
+  @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -611,8 +615,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _zone(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 4, vertical: 6),
+                            padding: const EdgeInsets.fromLTRB(4, 5, 4, 2),
                             enfant: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
@@ -648,7 +651,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                                           color: AppColors.texte, size: 20),
                                       onPressed: _changerCode,
                                     ),
-                                    const SizedBox(width: 8),
+                                    const SizedBox(width: 6),
                                     _reperesEtapes(),
                                   ],
                                 ),
@@ -685,6 +688,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                                             color: AppColors.texteSecondaire,
                                             fontSize: 12,
                                             fontWeight: FontWeight.bold,
+                                            height: 1.0,
                                           ),
                                         ),
                                         Text(
@@ -694,6 +698,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                                             color: AppColors.texteSecondaire,
                                             fontSize: 11,
                                             fontWeight: FontWeight.bold,
+                                            height: 1.0,
                                           ),
                                         ),
                                       ],
@@ -770,7 +775,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                           ),
 
                           _zone(
-                            hauteur: 78,
+                            hauteur: 92,
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 6, vertical: 6),
                             enfant: _grilleCotesZone4(),
