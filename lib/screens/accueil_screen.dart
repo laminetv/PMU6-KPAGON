@@ -576,7 +576,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-  @override
+    @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -711,8 +711,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                           ),
 
                           _zone(
-                            hauteur: 92,
-                            padding: const EdgeInsets.all(8),
+                            hauteur: 82,
+                            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                             enfant: Stack(
                               children: [
                                 Padding(
@@ -739,8 +739,8 @@ class _AccueilScreenState extends State<AccueilScreen>
                           ),
 
                           _zone(
-                            hauteur: 92,
-                            padding: const EdgeInsets.all(8),
+                            hauteur: 82,
+                            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                             enfant: Stack(
                               children: [
                                 Padding(
@@ -775,7 +775,7 @@ class _AccueilScreenState extends State<AccueilScreen>
                           ),
 
                           _zone(
-                            hauteur: 92,
+                            hauteur: 112,
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 6, vertical: 6),
                             enfant: _grilleCotesZone4(),
@@ -1363,3 +1363,4 @@ Widget _boutonRond(String texte,
           ),
   );
 }
+
