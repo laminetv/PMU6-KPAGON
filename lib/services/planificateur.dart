@@ -54,6 +54,7 @@ class Planificateur extends ChangeNotifier {
 
   final Map<int, CoteGrille20> _cotesZone4 = {};
   String _refCotesZone4 = '';
+  String _urlCotesZone4 = '';
 
   List<int> _toca = const [];
   bool _tocaFigee = false;
@@ -188,6 +189,7 @@ class Planificateur extends ChangeNotifier {
       _jour = dateDuJour();
       _refSynthese = m['ref'] as String? ?? '';
       _refCotesZone4 = m['refCotes'] as String? ?? '';
+      _urlCotesZone4 = m['urlCotes'] as String? ?? '';
       _cotesZone4.clear();
       final dynamic rawCotes = m['cotesZone4'];
       if (rawCotes is Map) {
@@ -238,6 +240,7 @@ class Planificateur extends ChangeNotifier {
           'jour': dateDuJour(),
           'ref': _refSynthese,
           'refCotes': _refCotesZone4,
+          'urlCotes': _urlCotesZone4,
           'cotesZone4': _cotesZone4.map((k, v) => MapEntry('$k', {
                 'ancienne': v.ancienne,
                 'nouvelle': v.nouvelle,
@@ -306,6 +309,7 @@ class Planificateur extends ChangeNotifier {
     final String refCle = '${dateDuJour()}|${course.reference}';
     if (_refCotesZone4 != refCle) {
       _cotesZone4.clear();
+      _urlCotesZone4 = '';
       _refCotesZone4 = refCle;
     }
 
@@ -324,32 +328,40 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
+  Future<String?> _resoudreUrlCotesGenybet(InfoCourse course) async {
+    if (_urlCotesZone4.isNotEmpty) return _urlCotesZone4;
+    final String cible = normaliser(course.nom);
+    if (cible.isEmpty) return null;
+
+    final DateTime now = DateTime.now();
+    final String d = '${now.day.toString().padLeft(2, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-${now.year}';
+    final String programme =
+        await telecharger('https://www.genybet.fr/reunions/$d');
+    final RegExp lien = RegExp(
+      r'<a[^>]*href="([^"]*courses/partants-pronostics/\d+[^"]*)"[^>]*>(.*?)</a>',
+      caseSensitive: false,
+      dotAll: true,
+    );
+    for (final RegExpMatch m in lien.allMatches(programme)) {
+      if (normaliser(sansBalises(m.group(2)!)) == cible) {
+        final String href = m.group(1)!;
+        final String url = href.startsWith('http')
+            ? href
+            : 'https://www.genybet.fr${href.startsWith('/') ? '' : '/'}$href';
+        _urlCotesZone4 = url;
+        return url;
+      }
+    }
+    return null;
+  }
+
   Future?> _lireCotesGenybet(InfoCourse course) async {
     try {
-      final DateTime now = DateTime.now();
-      final String d = '${now.day.toString().padLeft(2, '0')}-'
-          '${now.month.toString().padLeft(2, '0')}-${now.year}';
-      final String programme =
-          await telecharger('https://www.genybet.fr/reunions/$d');
-      final String cible = normaliser(course.nom);
-      if (cible.isEmpty) return null;
+      final String? url = await _resoudreUrlCotesGenybet(course);
+      if (url == null || url.isEmpty) return null;
 
-      String? idCourse;
-      final RegExp lien = RegExp(
-        r'<a[^>]*href="[^"]*courses/partants-pronostics/(\d+)[^"]*"[^>]*>(.*?)</a>',
-        caseSensitive: false,
-        dotAll: true,
-      );
-      for (final RegExpMatch m in lien.allMatches(programme)) {
-        if (normaliser(sansBalises(m.group(2)!)) == cible) {
-          idCourse = m.group(1);
-          break;
-        }
-      }
-      if (idCourse == null) return null;
-
-      final String page = await telecharger(
-          'https://www.genybet.fr/courses/partants-pronostics/$idCourse');
+      final String page = await telecharger(url);
       final Map<int, double> res = {};
       for (final List<String> c in lignesTableau(page)) {
         if (c.length < 6) continue;
@@ -661,6 +673,7 @@ class Planificateur extends ChangeNotifier {
       _sansArrivee.clear();
       _cotesZone4.clear();
       _refCotesZone4 = '';
+      _urlCotesZone4 = '';
       _minuteurArrivee?.cancel();
       _reinitialiser();
       _refSynthese = '';
