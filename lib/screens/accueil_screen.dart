@@ -542,18 +542,17 @@ class _AccueilScreenState extends State<AccueilScreen>
       height: 1.05,
     );
 
-    Color couleurNouvelle(double anc, double nouv) {
-      if (nouv < anc) return const Color(0xFF43A047); // Vert : cote en baisse (joué)
-      if (nouv > anc) return const Color(0xFFE53935); // Rouge : cote en hausse
-      return const Color(0xFF1E88E5); // Bleu : cote stable
+    Color couleurNouvelle(double? anc, double? nouv) {
+      if (nouv == null || anc == null) return const Color(0xFF1E88E5);
+      if (nouv < anc) return const Color(0xFF43A047);
+      if (nouv > anc) return const Color(0xFFE53935);
+      return const Color(0xFF1E88E5);
     }
 
     Widget caseCote(int numero) {
-      double anc = 12.0 + (numero % 5);
-      double nouv = 12.0 + (numero % 5);
-      if (numero % 3 == 0) nouv = anc - 3.5;
-      if (numero % 3 == 1) nouv = anc + 2.0;
-
+      final CoteGrille20 data = _plan.coteCheval(numero);
+      final double? anc = data.ancienne;
+      final double? nouv = data.nouvelle;
       final Color couleurCote = couleurNouvelle(anc, nouv);
 
       return Expanded(
@@ -570,10 +569,14 @@ class _AccueilScreenState extends State<AccueilScreen>
             children: [
               Text('$numero', maxLines: 1, style: styleNumero),
               const SizedBox(height: 1),
-              Text(anc.toStringAsFixed(1), maxLines: 1, style: styleAncienne),
+              Text(
+                anc == null ? '—' : anc.toStringAsFixed(1),
+                maxLines: 1,
+                style: styleAncienne,
+              ),
               const SizedBox(height: 1),
               Text(
-                nouv.toStringAsFixed(1),
+                nouv == null ? '—' : nouv.toStringAsFixed(1),
                 maxLines: 1,
                 style: TextStyle(
                   color: couleurCote,
