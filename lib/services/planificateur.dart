@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'calendrier_lectures.dart';
+import 'chargeur_page.dart';
+import 'extracteur_cotes.dart';
 import 'lecteur_site.dart';
 import 'service_premier_plan.dart';
 import 'suivi_sites.dart';
@@ -10,6 +12,27 @@ import 'suivi_sites.dart';
 enum EtatEtape { attente, enCours, terminee, echec }
 
 enum EtatDM { repos, travail, changement }
+
+class CoteGrille20 {
+  const CoteGrille20({
+    required this.numero,
+    this.ancienne,
+    this.nouvelle,
+  });
+
+  final int numero;
+  final double? ancienne;
+  final double? nouvelle;
+
+  CoteGrille20 mettreAJour(double val) {
+    final double? prec = nouvelle ?? ancienne;
+    return CoteGrille20(
+      numero: numero,
+      ancienne: prec,
+      nouvelle: val,
+    );
+  }
+}
 
 class Planificateur extends ChangeNotifier {
   Planificateur(this.lecteur, this.suivi) {
@@ -28,6 +51,9 @@ class Planificateur extends ChangeNotifier {
   final Set<String> _dmTraitees = {};
   String _refSynthese = '';
   List<int> _dernierClassement = const [];
+
+  final Map<int, CoteGrille20> _cotesZone4 = {};
+  String _refCotesZone4 = '';
 
   List<int> _toca = const [];
   bool _tocaFigee = false;
@@ -71,8 +97,6 @@ class Planificateur extends ChangeNotifier {
   static const String _cleHistorique = 'historique_v1';
   static const int _joursHistorique = 60;
 
-  // Cases de synthèse : nom → décalage avant le départ, en minutes.
-  // Chaque case se remplit uniquement après un rafraîchissement réel des sites.
   static const Map<String, int> _fenetresSynthese = {
     '45': 45,
     'H1': 60,
@@ -96,6 +120,10 @@ class Planificateur extends ChangeNotifier {
   List<List<int>> ligne(String cle) {
     if (cle == 'TOCA') return _toca.isEmpty ? const [] : [_toca];
     return _lignes[cle] ?? const [];
+  }
+
+  CoteGrille20 coteCheval(int numero) {
+    return _cotesZone4[numero] ?? CoteGrille20(numero: numero);
   }
 
   EtatEtape etape(int n) => _etapes[n] ?? EtatEtape.attente;
@@ -159,6 +187,21 @@ class Planificateur extends ChangeNotifier {
       if (m['jour'] != dateDuJour()) return;
       _jour = dateDuJour();
       _refSynthese = m['ref'] as String? ?? '';
+      _refCotesZone4 = m['refCotes'] as String? ?? '';
+      _cotesZone4.clear();
+      final dynamic rawCotes = m['cotesZone4'];
+      if (rawCotes is Map) {
+        rawCotes.forEach((k, v) {
+          final int? numCheval = int.tryParse(k.toString());
+          if (numCheval != null && v is Map) {
+            _cotesZone4[numCheval] = CoteGrille20(
+              numero: numCheval,
+              ancienne: (v['ancienne'] as num?)?.toDouble(),
+              nouvelle: (v['nouvelle'] as num?)?.toDouble(),
+            );
+          }
+        });
+      }
       _lignes
         ..clear()
         ..addAll((m['lignes'] as Map<String, dynamic>).map((k, v) => MapEntry(
@@ -194,6 +237,11 @@ class Planificateur extends ChangeNotifier {
         jsonEncode({
           'jour': dateDuJour(),
           'ref': _refSynthese,
+          'refCotes': _refCotesZone4,
+          'cotesZone4': _cotesZone4.map((k, v) => MapEntry('$k', {
+                'ancienne': v.ancienne,
+                'nouvelle': v.nouvelle,
+              })),
           'lignes': _lignes,
           'dmTraitees': _dmTraitees.toList(),
           'dernierClassement': _dernierClassement,
@@ -254,6 +302,73 @@ class Planificateur extends ChangeNotifier {
     );
   }
 
+  Future<void> _rafraichirCotesCourseActive(InfoCourse course) async {
+    final String refCle = '${dateDuJour()}|${course.reference}';
+    if (_refCotesZone4 != refCle) {
+      _cotesZone4.clear();
+      _refCotesZone4 = refCle;
+    }
+
+    final Map<int, double>? lues = await _lireCotesGenybet(course);
+    if (lues == null || lues.isEmpty) return;
+
+    final Set<int> exclus = course.nonPartants.toSet();
+    for (final MapEntry<int, double> entry in lues.entries) {
+      final int numCheval = entry.key;
+      if (numCheval < 1 || numCheval > 20 || exclus.contains(numCheval)) {
+        continue;
+      }
+      final CoteGrille20 existante =
+          _cotesZone4[numCheval] ?? CoteGrille20(numero: numCheval);
+      _cotesZone4[numCheval] = existante.mettreAJour(entry.value);
+    }
+  }
+
+  Future?> _lireCotesGenybet(InfoCourse course) async {
+    try {
+      final DateTime now = DateTime.now();
+      final String d = '${now.day.toString().padLeft(2, '0')}-'
+          '${now.month.toString().padLeft(2, '0')}-${now.year}';
+      final String programme =
+          await telecharger('https://www.genybet.fr/reunions/$d');
+      final String cible = normaliser(course.nom);
+      if (cible.isEmpty) return null;
+
+      String? idCourse;
+      final RegExp lien = RegExp(
+        r'<a[^>]*href="[^"]*courses/partants-pronostics/(\d+)[^"]*"[^>]*>(.*?)</a>',
+        caseSensitive: false,
+        dotAll: true,
+      );
+      for (final RegExpMatch m in lien.allMatches(programme)) {
+        if (normaliser(sansBalises(m.group(2)!)) == cible) {
+          idCourse = m.group(1);
+          break;
+        }
+      }
+      if (idCourse == null) return null;
+
+      final String page = await telecharger(
+          'https://www.genybet.fr/courses/partants-pronostics/$idCourse');
+      final Map<int, double> res = {};
+      for (final List<String> c in lignesTableau(page)) {
+        if (c.length < 6) continue;
+        final int? numero = int.tryParse(c[0]);
+        if (numero == null || numero < 1 || numero > 20) continue;
+        if (normaliser(c.join(' ')).contains('non partant')) continue;
+
+        double? cote;
+        for (int i = c.length - 1; i >= c.length - 2; i--) {
+          cote = lireNombre(c[i], exact: true);
+          if (cote != null) break;
+        }
+        if (cote != null) res[numero] = cote;
+      }
+      return res;
+    } catch (_) {
+      return null;
+    }
+  }
   void _completerSansArrivee() {
     final InfosJour? i = infos;
     if (i == null || _sansArrivee.isEmpty) return;
@@ -498,14 +613,13 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  // Retourne true si une lecture des sites a réellement été faite
   Future<bool> _passageSites({bool forcer = false}) async {
     final InfosJour? i = infos;
     if (i == null || (i.course1 == null && i.course2 == null)) return false;
 
+    final InfoCourse? active = _courseVigueur();
     if (!forcer) {
-      final InfoCourse? c = _courseVigueur();
-      if (c == null || !_fenetreOuverte(c, DateTime.now())) {
+      if (active == null || !_fenetreOuverte(active, DateTime.now())) {
         _prevenir();
         return false;
       }
@@ -516,6 +630,9 @@ class Planificateur extends ChangeNotifier {
     _prevenir();
     try {
       await suivi.lancer(i);
+      if (active != null) {
+        await _rafraichirCotesCourseActive(active);
+      }
     } finally {
       _sitesEnCours = false;
     }
@@ -542,6 +659,8 @@ class Planificateur extends ChangeNotifier {
       _tentatives = 0;
       _archivees.clear();
       _sansArrivee.clear();
+      _cotesZone4.clear();
+      _refCotesZone4 = '';
       _minuteurArrivee?.cancel();
       _reinitialiser();
       _refSynthese = '';
@@ -558,7 +677,6 @@ class Planificateur extends ChangeNotifier {
     }
   }
 
-  // Ne réinitialise que si la course change réellement (pas au redémarrage)
   void _verifierCourse(InfoCourse c) {
     if (_refSynthese.isNotEmpty && _refSynthese != c.reference) {
       _reinitialiser();
@@ -576,8 +694,6 @@ class Planificateur extends ChangeNotifier {
     _sauver();
   }
 
-  // Une case se remplit après un rafraîchissement réel des sites, à son moment.
-  // Elle reste mémorisée ; elle n'est réécrite qu'au passage suivant de sa fenêtre.
   void _programmerPeriodes() {
     _minuteurPeriode?.cancel();
     final InfoCourse? c = _courseVigueur();
@@ -616,7 +732,6 @@ class Planificateur extends ChangeNotifier {
     });
   }
 
-  // La case n'est écrite que si le rafraîchissement des sites a réellement eu lieu.
   Future<void> _passagePeriode(String cle) async {
     if (_arrete) return;
     enCours = true;
@@ -811,7 +926,8 @@ class Planificateur extends ChangeNotifier {
     }
     return true;
   }
-    void _programmerTardifs() {
+
+  void _programmerTardifs() {
     if (_arrete) return;
     if (_minuteurTardif?.isActive ?? false) return;
     final InfoCourse? c = _courseVigueur();
@@ -854,6 +970,7 @@ class Planificateur extends ChangeNotifier {
     _prevenir();
     try {
       await suivi.relireSeuls(i, _sitesTardifs);
+      await _rafraichirCotesCourseActive(c);
     } finally {
       _sitesEnCours = false;
     }
