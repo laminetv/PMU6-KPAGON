@@ -528,12 +528,65 @@ class _AccueilScreenState extends State<AccueilScreen>
   }
 
   Widget _grilleCotesZone4() {
-    const TextStyle styleIdentique = TextStyle(
-      color: AppColors.texte,
-      fontSize: 13,
+    const TextStyle styleNumero = TextStyle(
+      color: Colors.white,
+      fontSize: 12,
       fontWeight: FontWeight.bold,
-      height: 1.15,
+      height: 1.05,
     );
+
+    const TextStyle styleAncienne = TextStyle(
+      color: AppColors.texteSecondaire,
+      fontSize: 9,
+      fontWeight: FontWeight.normal,
+      height: 1.05,
+    );
+
+    Color couleurNouvelle(double anc, double nouv) {
+      if (nouv < anc) return const Color(0xFF43A047); // Vert : cote en baisse (joué)
+      if (nouv > anc) return const Color(0xFFE53935); // Rouge : cote en hausse
+      return const Color(0xFF1E88E5); // Bleu : cote stable
+    }
+
+    Widget caseCote(int numero) {
+      double anc = 12.0 + (numero % 5);
+      double nouv = 12.0 + (numero % 5);
+      if (numero % 3 == 0) nouv = anc - 3.5;
+      if (numero % 3 == 1) nouv = anc + 2.0;
+
+      final Color couleurCote = couleurNouvelle(anc, nouv);
+
+      return Expanded(
+        child: Container(
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: AppColors.carte,
+            border: Border.all(color: AppColors.bordure, width: 0.7),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('$numero', maxLines: 1, style: styleNumero),
+              const SizedBox(height: 1),
+              Text(anc.toStringAsFixed(1), maxLines: 1, style: styleAncienne),
+              const SizedBox(height: 1),
+              Text(
+                nouv.toStringAsFixed(1),
+                maxLines: 1,
+                style: TextStyle(
+                  color: couleurCote,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  height: 1.05,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     Widget rangee(int debut) {
       return Expanded(
@@ -542,25 +595,7 @@ class _AccueilScreenState extends State<AccueilScreen>
           children: [
             for (int i = 0; i < 10; i++) ...[
               if (i > 0) const SizedBox(width: 3),
-              Expanded(
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppColors.carte,
-                    border: Border.all(color: AppColors.bordure, width: 0.7),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('${debut + i}', maxLines: 1, style: styleIdentique),
-                      const SizedBox(height: 2),
-                      const Text('', maxLines: 1, style: styleIdentique),
-                    ],
-                  ),
-                ),
-              ),
+              caseCote(debut + i),
             ],
           ],
         ),
@@ -576,7 +611,7 @@ class _AccueilScreenState extends State<AccueilScreen>
       ],
     );
   }
-    @override
+  @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -1363,4 +1398,3 @@ Widget _boutonRond(String texte,
           ),
   );
 }
-
